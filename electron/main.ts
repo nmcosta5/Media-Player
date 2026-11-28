@@ -1,3 +1,4 @@
+import { scoreLocalLyricsFilename } from "./localLyrics";
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
 import { pathToFileURL } from "node:url";
 import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
@@ -122,7 +123,7 @@ let lyricsRequestTail: Promise<void> = Promise.resolve();
 let lyricsLastRequestAt = 0;
 let lyricsRetryAt = 0;
 
-async function getLyricsForTrack(input: { title: string; artist?: string; album?: string; duration?: number }) {
+async function getLyricsForTrack(input: { title: string; artist?: string; album?: string; duration?: number; filePath?: string }) {
   const title = input.title.trim().slice(0, 240);
   const artist = (input.artist ?? "").trim().slice(0, 240);
   const album = (input.album ?? "").trim().slice(0, 240);
@@ -132,13 +133,62 @@ async function getLyricsForTrack(input: { title: string; artist?: string; album?
   const baseName = safeLyricsName((artist ? artist + " - " : "") + title + (album ? " - " + album : ""));
   const localSynced = path.join(directory, baseName + ".lrc");
   const localPlain = path.join(directory, baseName + ".txt");
-  try {
-    const [syncedLyrics, plainLyrics] = await Promise.all([
-      readFile(localSynced, "utf8").catch(() => null),
-      readFile(localPlain, "utf8").catch(() => null)
-    ]);
-    if (syncedLyrics || plainLyrics) return { status: "cached", trackName: title, artistName: artist, albumName: album, syncedLyrics, plainLyrics, savedPath: directory, source: "Local lyrics cache" };
-  } catch { /* A missing Documents folder is created after a successful download. */ }
+
+  const localFilenameScore = (fileName: string, preferredStem?: string) =>
+    scoreLocalLyricsFilename(fileName, title, artist, album, preferredStem, baseName);
+
+  const scanLocalLyricsDirectory = async (folder: string, source: string, preferredStem?: string) => {
+    try {
+      const entries = await readdir(folder, { withFileTypes: true });
+      const candidates = entries
+        .filter(entry => entry.isFile())
+        .map(entry => ({ name: entry.name, score: localFilenameScore(entry.name, preferredStem), extension: path.extname(entry.name).toLocaleLowerCase(), stem: path.parse(entry.name).name }))
+        .filter(entry => entry.score >= 100)
+        .sort((a, b) => b.score - a.score || (a.extension === b.extension ? a.name.localeCompare(b.name) : a.extension === ".lrc" ? -1 : 1));
+
+      const syncedCandidate = candidates.find(entry => entry.extension === ".lrc");
+      const plainCandidate = candidates.find(entry => entry.extension === ".txt" &&
+        (!syncedCandidate || entry.stem === syncedCandidate.stem || entry.score >= syncedCandidate.score));
+      const [syncedLyrics, plainLyrics] = await Promise.all([
+        syncedCandidate ? readFile(path.join(folder, syncedCandidate.name), "utf8").catch(() => null) : Promise.resolve(null),
+        plainCandidate ? readFile(path.join(folder, plainCandidate.name), "utf8").catch(() => null) : Promise.resolve(null)
+      ]);
+      const synced = typeof syncedLyrics === "string" && syncedLyrics.trim() ? syncedLyrics : null;
+      const plain = typeof plainLyrics === "string" && plainLyrics.trim() ? plainLyrics : null;
+      if (synced || plain) {
+        return {
+          status: "cached",
+          trackName: title,
+          artistName: artist,
+          albumName: album,
+          syncedLyrics: synced,
+          plainLyrics: plain,
+          savedPath: folder,
+          source
+        };
+      }
+    } catch { /* Missing or unreadable local lyric folders are not fatal. */ }
+    return null;
+  };
+
+  // Search the app's local lyrics library first, including older filenames and metadata variants.
+  const documentLyrics = await scanLocalLyricsDirectory(directory, "Local lyrics");
+  if (documentLyrics) return documentLyrics;
+
+  // Then try a same-name sidecar and nearby lyrics files beside the selected media.
+  if (typeof input.filePath === "string" && input.filePath.length < 4096 && supportedMedia(input.filePath)) {
+    try {
+      const mediaPath = path.resolve(input.filePath);
+      const mediaStat = await stat(mediaPath);
+      if (mediaStat.isFile()) {
+        const mediaDirectory = path.dirname(mediaPath);
+        const mediaStem = path.basename(mediaPath, path.extname(mediaPath));
+        const sidecarLyrics = await scanLocalLyricsDirectory(mediaDirectory, "Local sidecar lyrics", mediaStem);
+        if (sidecarLyrics) return sidecarLyrics;
+      }
+    } catch { /* Media may have been moved or removed after it entered the library. */ }
+  }
+
   const request = async (url: URL): Promise<{response: Response; data: unknown}> => {
     const task = lyricsRequestTail.then(async () => {
       const retryWait = Math.max(0, lyricsRetryAt - Date.now());
@@ -280,8 +330,8 @@ app.whenReady().then(async () => {
   ipcMain.handle("lyrics:get", async (_event, input: unknown) => {
     if (!input || typeof input !== "object") return { status: "invalid", message: "Invalid lyrics request." };
     const value = input as Record<string, unknown>;
-    if (typeof value.title !== "string" || value.title.length > 240 || (value.artist !== undefined && typeof value.artist !== "string") || (value.album !== undefined && typeof value.album !== "string")) return { status: "invalid", message: "Invalid track information." };
-    return getLyricsForTrack({ title: value.title, artist: typeof value.artist === "string" ? value.artist : undefined, album: typeof value.album === "string" ? value.album : undefined, duration: typeof value.duration === "number" ? value.duration : undefined });
+    if (typeof value.title !== "string" || value.title.length > 240 || (value.artist !== undefined && typeof value.artist !== "string") || (value.album !== undefined && typeof value.album !== "string") || (value.filePath !== undefined && (typeof value.filePath !== "string" || value.filePath.length >= 4096))) return { status: "invalid", message: "Invalid track information." };
+    return getLyricsForTrack({ title: value.title, artist: typeof value.artist === "string" ? value.artist : undefined, album: typeof value.album === "string" ? value.album : undefined, duration: typeof value.duration === "number" ? value.duration : undefined, filePath: typeof value.filePath === "string" ? value.filePath : undefined });
   });
   ipcMain.handle("media:metadata", async (_event, filePath: string) => {
     try {

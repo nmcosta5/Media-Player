@@ -5,10 +5,13 @@ name: Build Merci Player for Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, redesign/**, feature/vlc-interface-windows-media-session, feature/complete-player-workflow, fix-native-folder-shortcut, feature/smooth-seek-timeline, feature/lrclib-minimal-player, feature/lyrics-sync-fullscreen-player-controls, feature/bottom-video-controls-album-art-previews, fix/blank-startup-screen, fix/lyrics-for-video-media, feature/7clouds-lyrics-fullscreen-controls, perf/smoother-playback-smaller-installer, fix/smooth-playback-fullscreen-auto-hide]
+    branches: [main, master, redesign/**, refinement/**, feature/vlc-interface-windows-media-session, feature/complete-player-workflow, fix-native-folder-shortcut, feature/smooth-seek-timeline, feature/lrclib-minimal-player, feature/lyrics-sync-fullscreen-player-controls, feature/bottom-video-controls-album-art-previews, fix/blank-startup-screen, fix/lyrics-for-video-media, feature/7clouds-lyrics-fullscreen-controls, perf/smoother-playback-smaller-installer, fix/smooth-playback-fullscreen-auto-hide]
     tags: ["v*"]
     paths:
       - "src/**"
+      - "tests/**"
+      - "tsconfig.json"
+      - "electron/tsconfig.json"
       - "public/**"
       - "electron/**"
       - "package.json"

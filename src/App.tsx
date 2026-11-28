@@ -97,7 +97,12 @@ export default function App(){
  const removeFromQueue=(id:string)=>{setItems(old=>old.filter(item=>item.id!==id));if(activeId===id){const next=items.find(item=>item.id!==id);if(next)select(next.id);else{setActiveId(null);setPlaying(false);}}};
  const moveQueue=(id:string,direction:number)=>{setItems(old=>{const index=old.findIndex(item=>item.id===id),next=index+direction;if(index<0||next<0||next>=old.length)return old;const copy=[...old];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});};
  const captureVideoFrame=()=>{const element=media.current as HTMLVideoElement|null;if(!element||!active||active.kind!=="video"||active.thumbnail||!element.videoWidth)return;try{const canvas=document.createElement("canvas");canvas.width=480;canvas.height=Math.round(480*element.videoHeight/element.videoWidth);const context=canvas.getContext("2d");if(!context)return;context.drawImage(element,0,0,canvas.width,canvas.height);const frame=canvas.toDataURL("image/jpeg",.68);setItems(old=>old.map(item=>item.id===active.id?{...item,thumbnail:frame}:item));}catch{/* Some protected codecs do not permit frame extraction. */}};
- const revealControls=()=>{setControlsVisible(true);if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}if(active?.kind==="video"&&playing){hideTimer.current=window.setTimeout(()=>{setControlsVisible(false);hideTimer.current=undefined;},2600);}};
+ const revealControls=()=>{
+  if(active?.kind==="video"&&document.fullscreenElement===media.current){setControlsVisible(false);return;}
+  setControlsVisible(true);
+  if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}
+  if(active?.kind==="video"&&playing){hideTimer.current=window.setTimeout(()=>{setControlsVisible(false);hideTimer.current=undefined;},2600);}
+ };
  useEffect(()=>{
   if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}
   if(active?.kind!=="video"||!playing){setControlsVisible(true);return;}
@@ -106,7 +111,17 @@ export default function App(){
   return()=>{if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}};
  },[activeId,active?.kind,playing]);
 
- const enterFullscreen=()=>{const target=document.querySelector(".player-page");if(!document.fullscreenElement)void target?.requestFullscreen();else void document.exitFullscreen();};
+ const enterFullscreen=async()=>{
+  if(document.fullscreenElement){try{await document.exitFullscreen();}catch{setError("Could not exit fullscreen mode.");}return;}
+  const target=active?.kind==="video"
+   ?media.current as HTMLVideoElement|null
+   :active?.kind==="image"
+    ?document.querySelector(".image-stage img") as HTMLImageElement|null
+    :null;
+  if(!target)return;
+  try{await target.requestFullscreen();}
+  catch{setError(active?.kind==="video"?"Could not enter video-only fullscreen mode.":"Could not enter image fullscreen mode.");}
+ };
  const snapshot=async()=>{const video=media.current as HTMLVideoElement|null;if(!active||active.kind!=="video"||!video||!video.videoWidth){setError("Open a video and wait for a frame before taking a snapshot.");return;}try{const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;const context=canvas.getContext("2d");if(!context)throw new Error("Canvas is unavailable.");context.drawImage(video,0,0,canvas.width,canvas.height);const dataUrl=canvas.toDataURL("image/png");if(window.merci?.saveSnapshot){const result=await window.merci.saveSnapshot(dataUrl,(active.name.replace(/\.[^.]+$/,"")||"Merci-Player")+"-snapshot.png");if(!result.canceled)setScanProgress("Snapshot saved to "+(result.filePath??"Pictures"));}else{const link=document.createElement("a");link.href=dataUrl;link.download=(active.name.replace(/\.[^.]+$/,"")||"Merci-Player")+"-snapshot.png";link.click();}}catch{setError("Snapshot could not be created for this video frame.");}};
 const togglePip=async()=>{const video=media.current as HTMLVideoElement|null;if(!video||active?.kind!=="video"){setError("Picture-in-Picture is available while a video is playing.");return;}try{if(document.pictureInPictureElement){await document.exitPictureInPicture();setPipActive(false);}else if(video.requestPictureInPicture){await video.requestPictureInPicture();setPipActive(true);}else setError("Picture-in-Picture is not supported by this media engine.");}catch{setError("Could not open Picture-in-Picture for this video.");}};
 const toggleAlwaysOnTop=async()=>{if(!window.merci?.setAlwaysOnTop){setError("Always-on-top is available in the desktop application.");return;}try{const enabled=await window.merci.setAlwaysOnTop(!alwaysOnTop);setAlwaysOnTopState(enabled);setScanProgress(enabled?"Merci Player will stay above other windows.":"Always-on-top disabled.");}catch{setError("Could not change the window display mode.");}};
@@ -147,7 +162,10 @@ const seek=(value:number)=>{const target=media.current;const safe=Math.max(0,Mat
  const customKey=normalizeLyricsKey(title,artist,album);
  try{
   const saved=JSON.parse(localStorage.getItem("merci:custom-lyrics")||"{}") as Record<string,{syncedLyrics?:string;plainLyrics?:string;trackName?:string;artistName?:string}>;
-  const custom=saved[customKey];
+  const matchingCustoms=Object.values(saved).filter(value=>
+   normalizeLyricsKey(value.trackName||"",value.artistName||"")===normalizeLyricsKey(title,artist)
+  );
+  const custom=saved[customKey]??(matchingCustoms.length===1?matchingCustoms[0]:undefined);
   if(custom&&typeof custom.syncedLyrics==="string"&&custom.syncedLyrics.trim()){
    setLyricsData({status:"found",trackName:custom.trackName||title,artistName:custom.artistName||artist,plainLyrics:custom.plainLyrics||null,syncedLyrics:custom.syncedLyrics,source:"Your manual synchronisation"});
    setLyricsMode("synced");setLyricsLoading(false);
@@ -155,7 +173,7 @@ const seek=(value:number)=>{const target=media.current;const safe=Math.max(0,Mat
   }
  }catch{/* Ignore an unavailable or malformed custom lyrics cache. */}
  if(!window.merci?.getLyrics){setLyricsLoading(false);setLyricsData({status:"error",message:"Lyrics lookup is available in the desktop application."});return;}
- void window.merci.getLyrics({title,artist:artist||undefined,album:album||undefined,duration:trackDuration}).then(result=>{if(cancelled)return;setLyricsData(result);setLyricsMode(result.syncedLyrics?"synced":"plain");if(result.status==="found"&&result.savedPath)setScanProgress("Lyrics downloaded and saved in Documents/MerciPlayer/Lyrics");}).catch(()=>{if(!cancelled)setLyricsData({status:"error",message:"Could not reach LRCLIB. Check your internet connection."});}).finally(()=>{if(!cancelled)setLyricsLoading(false);});
+ void window.merci.getLyrics({title,artist:artist||undefined,album:album||undefined,duration:trackDuration,filePath:track.path}).then(result=>{if(cancelled)return;setLyricsData(result);setLyricsMode(result.syncedLyrics?"synced":"plain");if(result.status==="found"&&result.savedPath)setScanProgress("Lyrics downloaded and saved in Documents/MerciPlayer/Lyrics");}).catch(()=>{if(!cancelled)setLyricsData({status:"error",message:"Could not reach LRCLIB. Check your internet connection."});}).finally(()=>{if(!cancelled)setLyricsLoading(false);});
  return()=>{cancelled=true;};
 },[activeId,active?.kind,active?.name,active?.metadataLoaded,lyricsIdentity?.title,lyricsIdentity?.artist,lyricsIdentity?.album,active?.info?.duration,duration,lyricsRetry]);
  useEffect(()=>{const session=navigator.mediaSession;if(!session)return;const title=(active?.info?.title||active?.name||"Merci Player").replace(/\.[^.]+$/,"");const art=active?.thumbnail?[{src:active.thumbnail,sizes:"512x512",type:active.thumbnail.startsWith("data:image/png")?"image/png":active.thumbnail.startsWith("data:image/svg+xml")?"image/svg+xml":"image/jpeg"}]:[];try{session.metadata=new MediaMetadata({title,artist:active?.info?.artist||"Merci Player",album:active?.info?.album||"",artwork:art});session.playbackState=playing?"playing":"paused";}catch{}const actions:{action:MediaSessionAction;handler:MediaSessionActionHandler}[]=[{action:"play",handler:()=>setPlaying(true)},{action:"pause",handler:()=>setPlaying(false)},{action:"stop",handler:stop},{action:"previoustrack",handler:()=>step(-1)},{action:"nexttrack",handler:()=>step(1)},{action:"seekbackward",handler:d=>{if(media.current)media.current.currentTime=Math.max(0,media.current.currentTime-(d.seekOffset??10));}},{action:"seekforward",handler:d=>{if(media.current)media.current.currentTime=Math.min(media.current.duration||Infinity,media.current.currentTime+(d.seekOffset??10));}},{action:"seekto",handler:d=>{if(media.current&&d.seekTime!==undefined)media.current.currentTime=d.seekTime;}}];actions.forEach(entry=>{try{session.setActionHandler(entry.action,entry.handler);}catch{}});return()=>actions.forEach(entry=>{try{session.setActionHandler(entry.action,null);}catch{}});},[active?.id,active?.name,active?.thumbnail,active?.info,playing,step]);
@@ -196,16 +214,24 @@ useEffect(()=>{
  useEffect(()=>{if(!subtitle){setSubtitleUrl(null);return;}const url=URL.createObjectURL(new Blob([toVtt(subtitle.content,subtitleDelay)],{type:"text/vtt"}));setSubtitleUrl(url);return()=>URL.revokeObjectURL(url);},[subtitle,subtitleDelay]);
  useEffect(()=>{const tracks=(media.current as HTMLVideoElement|null)?.textTracks;if(tracks?.length)for(let index=0;index<tracks.length;index++)tracks[index].mode=captions?"showing":"hidden";},[subtitleUrl,captions,activeId]);
  useEffect(()=>{
-  const onFull=()=>{const isFullscreen=!!document.fullscreenElement;setFullscreen(isFullscreen);setControlsVisible(true);if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}if(isFullscreen&&active&&active.kind!=="image"){hideTimer.current=window.setTimeout(()=>{setControlsVisible(false);hideTimer.current=undefined;},2500);}};
+  const onFull=()=>{
+   const videoOnly=document.fullscreenElement!==null&&document.fullscreenElement===media.current&&active?.kind==="video";
+   setFullscreen(videoOnly);
+   if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}
+   setControlsVisible(!videoOnly);
+   if(!videoOnly&&active?.kind==="video"&&playing){
+    hideTimer.current=window.setTimeout(()=>{setControlsVisible(false);hideTimer.current=undefined;},2600);
+   }
+  };
   document.addEventListener("fullscreenchange",onFull);
-  return()=>{document.removeEventListener("fullscreenchange",onFull);if(hideTimer.current!==undefined)window.clearTimeout(hideTimer.current);};
- },[active?.kind]);
+  return()=>{
+   document.removeEventListener("fullscreenchange",onFull);
+   if(hideTimer.current!==undefined)window.clearTimeout(hideTimer.current);
+  };
+ },[active?.kind,playing]);
  useEffect(()=>{
   if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}
-  setControlsVisible(true);
-  if(document.fullscreenElement&&active&&active.kind!=="image"){
-   hideTimer.current=window.setTimeout(()=>{setControlsVisible(false);hideTimer.current=undefined;},2500);
-  }
+  setControlsVisible(!(document.fullscreenElement===media.current&&active?.kind==="video"));
   return()=>{if(hideTimer.current!==undefined){window.clearTimeout(hideTimer.current);hideTimer.current=undefined;}};
  },[activeId,active?.kind]);
  useEffect(()=>{const onOutside=(event:PointerEvent)=>{const target=event.target as HTMLElement;if(target.closest("[data-floating], [data-panel-toggle], .menu-wrap"))return;setEqOpen(false);setSettings(false);setInfoOpen(false);setMenuOpen(null);};document.addEventListener("pointerdown",onOutside);return()=>document.removeEventListener("pointerdown",onOutside);},[]);
@@ -230,7 +256,7 @@ useEffect(()=>{
  let currentLyricIndex=-1;for(let index=0;index<lyricsLines.length;index++){if(lyricsLines[index].time!==null&&lyricsLines[index].time!<=lyricPlaybackPosition)currentLyricIndex=index;}
  useEffect(()=>{if(!lyricsOpen||currentLyricIndex<0)return;activeLyricRef.current?.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center",inline:"nearest"});},[lyricsOpen,currentLyricIndex,lyricsLines.length]);
  const findLyrics=()=>{lyricsRequestKey.current="";setLyricsRetry(value=>value+1);setLyricsOpen(true);};
- const adjustLyricsSync=(delta:number)=>{if(!lyricsSyncKey)return;setLyricsOffsets(old=>{const next={...old,[lyricsSyncKey]:Math.max(-15,Math.min(15,Math.round(((old[lyricsSyncKey]??0)+delta)*100)/100))};try{localStorage.setItem("merci:lyrics-offsets",JSON.stringify(next));}catch{}return next;});};
+ const adjustLyricsSync=(delta:number)=>{if(!lyricsSyncKey)return;setLyricsOffsets(old=>{const next={...old,[lyricsSyncKey]:Math.max(-15,Math.min(15,Math.round(((old[lyricsSyncKey]??0)+delta)*1000)/1000))};try{localStorage.setItem("merci:lyrics-offsets",JSON.stringify(next));}catch{}return next;});};
  useEffect(()=>{const retryWhenOnline=()=>{if(!navigator.onLine)return;lyricsRequestKey.current="";setLyricsRetry(value=>value+1);};window.addEventListener("online",retryWhenOnline);return()=>window.removeEventListener("online",retryWhenOnline);},[]);
  
  const renderLyricsStage=(videoOverlay=false)=>!active?null:(
@@ -256,7 +282,19 @@ useEffect(()=>{
     :<div className="lyrics-empty"><Subtitles size={30}/><strong>{lyricsData?.status==="instrumental"?"Instrumental track":lyricsData?.status==="not-found"?"Lyrics not found":lyricsData?.status==="error"?"Lyrics unavailable":"No lyrics available"}</strong><span>{lyricsData?.message||"Search LRCLIB for this track or create your own synchronised lyrics."}</span><button className="open-button" onClick={findLyrics} disabled={lyricsLoading}>Find lyrics online</button><button className="topbar-primary" onClick={()=>setLyricsEditorOpen(true)}>Create / sync lyrics</button></div>}
    <footer className="lyrics-footer">
     <div className="lyrics-appearance"><span>BACKGROUND</span><input aria-label="Lyrics background brightness" type="range" min="25" max="80" value={lyricsBackdropBrightness} onChange={event=>setLyricsBackdropBrightness(Number(event.target.value))}/><strong>{lyricsBackdropBrightness}%</strong></div>
-    <div className="lyrics-sync"><span>SYNC OFFSET</span><button onClick={()=>adjustLyricsSync(-0.5)}>−0.5s</button><button onClick={()=>adjustLyricsSync(-0.1)}>−0.1s</button><strong>{lyricOffset>0?"+":""}{lyricOffset.toFixed(1)}s</strong><button onClick={()=>adjustLyricsSync(0.1)}>+0.1s</button><button onClick={()=>adjustLyricsSync(0.5)}>+0.5s</button><button className="sync-reset" onClick={()=>adjustLyricsSync(-lyricOffset)} disabled={lyricOffset===0}>Reset</button></div>
+    <div className="lyrics-sync" aria-label="Lyrics timing adjustment">
+     <span>SYNC</span>
+     <button onClick={()=>adjustLyricsSync(-1)} title="Move lyrics earlier by one second">−1s</button>
+     <button onClick={()=>adjustLyricsSync(-0.5)} title="Move lyrics earlier by half a second">−500ms</button>
+     <button onClick={()=>adjustLyricsSync(-0.1)} title="Move lyrics earlier by 100 milliseconds">−100ms</button>
+     <button onClick={()=>adjustLyricsSync(-0.05)} title="Move lyrics earlier by 50 milliseconds">−50ms</button>
+     <strong title="Current lyrics offset">{lyricOffset>0?"+":""}{Math.round(lyricOffset*1000)}ms</strong>
+     <button onClick={()=>adjustLyricsSync(0.05)} title="Delay lyrics by 50 milliseconds">+50ms</button>
+     <button onClick={()=>adjustLyricsSync(0.1)} title="Delay lyrics by 100 milliseconds">+100ms</button>
+     <button onClick={()=>adjustLyricsSync(0.5)} title="Delay lyrics by half a second">+500ms</button>
+     <button onClick={()=>adjustLyricsSync(1)} title="Delay lyrics by one second">+1s</button>
+     <button className="sync-reset" onClick={()=>adjustLyricsSync(-lyricOffset)} disabled={lyricOffset===0}>Reset</button>
+    </div>
     <div className="lyrics-playback"><button className="icon-button" onClick={()=>step(-1)}><SkipBack size={18}/></button><button className="main-play" onClick={toggle}>{playing?<Pause size={19}/>:<Play size={19}/>}</button><button className="icon-button" onClick={()=>step(1)}><SkipForward size={18}/></button><span className="lyrics-track-time">{stamp(position)} / {stamp(duration)}</span><button className="icon-button" onClick={()=>setVolume(value=>Math.max(0,value-0.05))}><VolumeX size={17}/></button><button className="icon-button" onClick={()=>{setVolume(value=>Math.min(1,value+0.05));setMuted(false);}}><Volume2 size={17}/></button></div>
    </footer>
   </div>
@@ -292,7 +330,7 @@ useEffect(()=>{
     </div>
    </aside>}
    <main className="content-area">
-    <section className={view!=="player"?"player-page is-hidden":"player-page "+(active?.kind==="video"?"video-player ":"")+(widePlayer?"wide-player ":"")+(fullscreen&&!controlsVisible?"hide-controls ":"")+(active?.kind==="video"&&!controlsVisible&&playing?"hide-video-controls":"")} onMouseMove={revealControls}>
+    <section className={(view!=="player"?"player-page is-hidden":"player-page")+(active?" media-filled-page":"")+(active?.kind==="video"?" video-player":"")+(widePlayer?" wide-player":"")+(fullscreen?" video-only-fullscreen":"")+(active?.kind==="video"&&!controlsVisible&&playing?" hide-video-controls":"")} onMouseMove={revealControls}>
      <div className="screen-heading"><div className="screen-heading-copy"><span className="eyebrow">{active?active.kind.toUpperCase()+" PLAYER":"YOUR PERSONAL MEDIA SPACE"}</span><h1>{active?titleFor(active):"Your media, in focus."}</h1><p>{active?(active.info?.artist||active.info?.album||active.name):"A calmer place for everything you watch and listen to."}</p></div>
       <div className="screen-heading-actions">{active&&<button className={active.path&&favorites.includes(active.path)||favorites.includes(active.id)?"round-action selected":"round-action"} onClick={favorite} title="Toggle favorite"><Heart size={17}/></button>}{active&&active.kind!=="image"&&<button className="subtle-action" onClick={()=>setLyricsOpen(value=>!value)}><Subtitles size={16}/>{lyricsOpen?"Hide lyrics":"Lyrics"}</button>}{active&&<button className="subtle-action" onClick={()=>setInfoOpen(true)}><Info size={16}/><span>Details</span></button>}<button className="round-action" onClick={()=>toggleDrawer("queue")} title="Open queue"><ListMusic size={17}/></button></div>
      </div>
@@ -306,7 +344,7 @@ useEffect(()=>{
        {menuOpen==="video"&&<div className="video-more-menu floating-panel" data-floating><button onClick={()=>{cycleAspect();setMenuOpen(null);}}>Aspect ratio · {aspect}</button><button onClick={()=>{cycleAB();setMenuOpen(null);}}>A–B loop · {loopA!==null?(loopB!==null?"Clear loop":"Set loop end"):"Set loop start"}</button><button onClick={()=>{setVideoBrightness(100);setVideoContrast(100);setVideoSaturation(100);setVideoRotation(0);setMenuOpen(null);}}>Reset picture adjustments</button><button onClick={()=>{setInfoOpen(true);setMenuOpen(null);}}>Media information</button></div>}
       </div></div>
      :active.kind==="image"?<div className="image-stage"><img src={active.url} alt={active.name}/><div className="image-stage-toolbar"><button onClick={()=>step(-1)}><ChevronLeft size={18}/></button><span>{active.name}</span><button onClick={()=>step(1)}><ChevronRight size={18}/></button><button onClick={enterFullscreen}><Maximize size={17}/></button></div></div>
-     :<><audio ref={attachMedia} key={active.id} src={active.url} preload="auto" className="audio-engine"/>{lyricsOpen?renderLyricsStage():<div className="audio-stage"><div className="audio-player-card">
+     :<><audio ref={attachMedia} key={active.id} src={active.url} preload="auto" className="audio-engine"/>{lyricsOpen?renderLyricsStage():<div className="audio-stage" style={{backgroundImage:itemArt(active)?"url("+JSON.stringify(itemArt(active))+")":undefined}}><div className="audio-player-card">
        <div className="audio-art-wrap">{itemArt(active)?<img className="audio-cover-art" src={itemArt(active)!} alt={active.info?.album||active.name}/>:<div className="audio-cover-placeholder"><AudioLines size={56}/></div>}<div className={playing?"audio-art-glow active":"audio-art-glow"}/></div>
        <div className="audio-info-column"><span className="eyebrow">NOW PLAYING</span><h2>{titleFor(active)}</h2><p>{active.info?.artist||lyricsIdentityFor(active).artist||"Unknown artist"}{active.info?.album?" · "+active.info.album:""}</p>
         <div className={playing?"audio-visualizer live":"audio-visualizer"}>{spectrum.map((height,index)=><i key={index} style={{height:height+"px"}}/>)}</div>
