@@ -48,7 +48,6 @@ type Playlist = {id:string;name:string;paths:string[]};
 const audio=/\.(mp3|wav|flac|aac|ogg|m4a|wma|aiff|opus)$/i;
 const video=/\.(mp4|mkv|avi|mov|webm|m4v|mpg|mpeg|wmv|ts)$/i;
 const image=/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
-const generatedCoverCache = new Map<string,string>();
 const EQ_FREQS=[32,64,125,250,500,1000,2000,4000,8000,16000];
 const EQ_LABELS=["32","64","125","250","500","1k","2k","4k","8k","16k"];
 const stamp=(value:number)=>{if(!Number.isFinite(value)||value<0)return "0:00";const total=Math.floor(value),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;return (hours?hours+":"+String(minutes).padStart(2,"0"):minutes)+":"+String(seconds).padStart(2,"0");};
