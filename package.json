@@ -12,7 +12,8 @@
     "start": "electron .",
     "dist:win": "npm run build:icon && npm run build && electron-builder --win --publish never",
     "dist:dir": "npm run build:icon && npm run build && electron-builder --dir --publish never",
-    "build:icon": "node scripts/create-icon.mjs"
+    "build:icon": "node scripts/create-icon.mjs",
+    "test": "node --test tests/lyricsEngine.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
