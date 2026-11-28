@@ -1,6 +1,6 @@
 {
   "name": "merci-player",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A modern, minimal desktop media player for Windows.",
   "author": "Nzabana Merci",
@@ -13,7 +13,7 @@
     "dist:win": "npm run build:icon && npm run build && electron-builder --win --publish never",
     "dist:dir": "npm run build:icon && npm run build && electron-builder --dir --publish never",
     "build:icon": "node scripts/create-icon.mjs",
-    "test": "node --experimental-strip-types --test tests/lyricsEngine.test.mjs tests/localLyrics.test.mjs"
+    "test": "node --experimental-strip-types --test tests/lyricsEngine.test.mjs tests/localLyrics.test.mjs tests/musicArtwork.test.mjs"
   },
   "dependencies": {
     "app-builder-bin": "^5.0.0-alpha.10",

@@ -685,3 +685,188 @@ kbd{padding:3px 6px;border:1px solid var(--line-strong);border-radius:5px;backgr
   cursor:none;
 }
 .player-page.media-filled-page .image-stage>img:fullscreen::backdrop{background:#000}
+
+
+/* Merci Player 1.1 — immersive playback, artwork, settings and playlist polish */
+.brand-logo{
+  width:34px;height:34px;flex:none;display:block;object-fit:contain;
+  border-radius:10px;background:var(--surface-2);
+  box-shadow:0 0 0 1px var(--line);
+}
+.brand-logo.small{width:28px;height:28px;border-radius:8px}
+.brand-lockup{gap:11px}
+.rail-version .brand-logo{background:var(--surface-2)}
+button,select,input[type="checkbox"]{accent-color:var(--accent)}
+button:not(:disabled){-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:2px solid var(--accent);outline-offset:3px
+}
+
+/* The video stage itself becomes the fullscreen element, keeping its own dock and overlays inside it. */
+.cinema-stage:fullscreen,
+.cinema-stage:-webkit-full-screen{
+  position:fixed!important;inset:0!important;
+  width:100vw!important;height:100vh!important;
+  min-width:0!important;min-height:0!important;
+  max-width:none!important;max-height:none!important;
+  margin:0!important;padding:0!important;
+  aspect-ratio:auto!important;border:0!important;border-radius:0!important;
+  background:#000!important;box-shadow:none!important;z-index:1000!important;
+}
+.cinema-stage:fullscreen .video-canvas,
+.cinema-stage:-webkit-full-screen .video-canvas{
+  position:absolute;inset:0;width:100%;height:100%;background:#000
+}
+.video-frame{
+  position:absolute;inset:0;width:100%;height:100%;
+  display:grid;place-items:center;overflow:hidden;background:#000
+}
+.video-frame[data-aspect="Default"],.video-frame[data-aspect="Fill"]{
+  width:100%;height:100%;max-width:100%;max-height:100%;aspect-ratio:auto
+}
+.video-frame[data-aspect="16:9"]{
+  position:relative;inset:auto;width:min(100%,calc(100vh * 1.7777778));
+  height:auto;max-height:100%;aspect-ratio:16/9
+}
+.video-frame[data-aspect="4:3"]{
+  position:relative;inset:auto;width:min(100%,calc(100vh * 1.3333333));
+  height:auto;max-height:100%;aspect-ratio:4/3
+}
+.video-frame[data-aspect="1:1"]{
+  position:relative;inset:auto;width:min(100%,100vh);
+  height:auto;max-height:100%;aspect-ratio:1/1
+}
+.video-frame .cinema-video{
+  display:block;width:100%;height:100%;max-width:100%;max-height:100%;
+  object-fit:contain;background:#000
+}
+.video-frame[data-aspect="Fill"] .cinema-video{object-fit:cover}
+.cinema-stage:fullscreen .video-frame,
+.cinema-stage:-webkit-full-screen .video-frame{
+  max-width:100vw;max-height:100vh
+}
+.cinema-stage:fullscreen .video-frame[data-aspect="16:9"]{width:min(100vw,calc(100vh * 1.7777778));}
+.cinema-stage:fullscreen .video-frame[data-aspect="4:3"]{width:min(100vw,calc(100vh * 1.3333333));}
+.cinema-stage:fullscreen .video-frame[data-aspect="1:1"]{width:min(100vw,100vh);}
+.cinema-stage:fullscreen .cinema-control-dock,
+.cinema-stage:-webkit-full-screen .cinema-control-dock{
+  left:clamp(14px,2.3vw,38px);right:clamp(14px,2.3vw,38px);
+  bottom:clamp(12px,2.4vh,28px);z-index:12
+}
+.cinema-stage:fullscreen .cinema-center-play{
+  width:82px;height:82px
+}
+.cinema-stage:fullscreen .video-more-menu{z-index:15}
+.cinema-stage:fullscreen .cinema-control-dock{
+  background:rgba(14,23,17,.76);border-color:rgba(230,244,232,.2);
+  box-shadow:0 15px 55px rgba(0,0,0,.34)
+}
+.aspect-control{width:auto;min-width:42px;padding:0 8px;display:flex;gap:5px}
+.aspect-control span{font-size:9px;font-weight:700;white-space:nowrap}
+.fullscreen-video-tools{width:230px;padding:10px}
+.fullscreen-video-tools label{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:6px 7px;color:#dbe6dc;font-size:10px
+}
+.fullscreen-video-tools select{
+  min-width:92px;height:30px;border:1px solid rgba(255,255,255,.14);
+  border-radius:7px;background:rgba(255,255,255,.08);color:#f2f5f1;font-size:10px
+}
+.fullscreen-video-tools option{color:#17211b}
+.video-more-menu button{min-height:35px}
+.cinema-control-button{flex:none}
+.cinema-control-button:hover{transform:translateY(-1px)}
+.cinema-control-button.primary{width:38px;height:38px}
+.cinema-volume input{accent-color:#b6d0b9}
+.cinema-timeline input{touch-action:pan-y}
+.cinema-center-play{z-index:2}
+.lyrics-stage.video-lyrics-stage{z-index:8}
+.lyrics-header{flex-shrink:0}
+.lyrics-fullscreen-exit{
+  height:29px!important;display:inline-flex!important;align-items:center;gap:5px;
+  padding:0 9px!important;border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.13)!important;color:#f2f5f1!important;
+  font-size:8px!important;font-weight:800;letter-spacing:.7px
+}
+.lyrics-fullscreen-exit:hover{background:rgba(255,255,255,.22)!important}
+.video-lyrics-stage .lyrics-scroll{min-height:0}
+
+/* Settings tabs and a small creator/about page. */
+.settings-popover{display:flex;flex-direction:column;gap:12px}
+.settings-heading{margin-bottom:0}
+.settings-heading>div:first-child{display:flex;flex-direction:column;gap:4px}
+.settings-heading>div:first-child b{font-size:13px}
+.settings-heading>div:first-child small{font-size:9px;color:var(--muted)}
+.settings-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:4px;
+  border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.settings-tabs button{
+  min-height:32px;display:flex;align-items:center;justify-content:center;gap:7px;
+  border-radius:7px;background:transparent;color:var(--muted);font-size:10px;font-weight:700
+}
+.settings-tabs button:hover{background:var(--surface-3);color:var(--text)}
+.settings-tabs button.active{background:var(--surface-3);color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.settings-content{display:flex;flex-direction:column;gap:12px;min-height:0}
+.about-view{display:flex;flex-direction:column;gap:13px;padding:3px 1px 5px}
+.about-brand{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);
+  border-radius:13px;background:var(--surface-2)}
+.about-brand img{width:49px;height:49px;object-fit:contain;border-radius:12px}
+.about-brand>div{display:flex;flex-direction:column;gap:4px}
+.about-brand strong{font-size:15px;letter-spacing:-.4px;color:var(--text)}
+.about-brand span{font-size:8px;letter-spacing:1px;color:var(--muted);font-weight:750}
+.about-view h2{font-size:19px;letter-spacing:-.7px;margin:2px 0 0;color:var(--text)}
+.about-view>p{font-size:10px;line-height:1.7;color:var(--muted);margin:0}
+.about-facts{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:11px;padding:5px 12px;background:var(--surface-2)}
+.about-facts>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.about-facts>div:last-child{border-bottom:0}
+.about-facts span{flex:none;color:var(--subtle);font-size:8px;font-weight:800;letter-spacing:.9px}
+.about-facts strong{max-width:66%;text-align:right;color:var(--text);font-size:9px;font-weight:600;line-height:1.4}
+.about-links{display:flex;flex-direction:column;gap:7px}
+.about-links a{display:flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;
+  border:1px solid var(--line);border-radius:9px;background:var(--surface-2);
+  text-decoration:none;color:var(--muted);font-size:10px;font-weight:650}
+.about-links a svg:last-child{margin-left:auto;opacity:.65}
+.about-links a:hover{background:var(--surface-3);border-color:var(--line-strong);color:var(--accent)}
+.about-view .about-note{font-size:8px;color:var(--subtle)}
+
+/* Clear selection flow for playlist creation. */
+.playlist-composer{width:min(500px,100%);padding:22px;display:flex;flex-direction:column;gap:12px}
+.playlist-composer h2{margin:0;font-size:20px}
+.playlist-composer p{margin:0}
+.playlist-composer>label{margin:2px 0 0}
+.playlist-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:3px}
+.playlist-picker-heading strong{font-size:10px;color:var(--text)}
+.playlist-picker-heading span{font-size:9px;color:var(--accent);font-weight:700}
+.playlist-picker-actions{display:flex;gap:6px}
+.playlist-picker-actions button{
+  min-height:28px;padding:0 9px;border:1px solid var(--line);border-radius:7px;
+  background:var(--surface-2);color:var(--muted);font-size:9px;font-weight:650
+}
+.playlist-picker-actions button:hover{background:var(--surface-3);color:var(--text)}
+.playlist-track-picker{
+  max-height:220px;min-height:72px;overflow:auto;border:1px solid var(--line);
+  border-radius:10px;background:var(--surface-2)
+}
+.playlist-track-choice{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;
+  min-height:48px;margin:0!important;padding:6px 9px;border-bottom:1px solid var(--line);cursor:pointer}
+.playlist-track-choice:last-child{border-bottom:0}
+.playlist-track-choice:hover{background:var(--surface-3)}
+.playlist-track-choice input{width:15px;height:15px;flex:none;accent-color:var(--accent)}
+.playlist-track-art{width:34px;height:34px;flex:none;display:grid;place-items:center;overflow:hidden;
+  border-radius:7px;background:var(--surface-3);color:var(--accent)}
+.playlist-track-art img{width:100%;height:100%;object-fit:cover}
+.playlist-track-name{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.playlist-track-name strong{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playlist-track-name small{font-size:8px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.playlist-track-kind{font-size:8px;color:var(--subtle);text-transform:uppercase;letter-spacing:.6px}
+.playlist-picker-empty{padding:24px 12px;text-align:center;color:var(--muted);font-size:9px}
+.composer-actions{margin-top:2px}
+.composer-actions button{min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 13px;border-radius:8px;font-size:10px;font-weight:700}
+.composer-actions .secondary-button{border:1px solid var(--line);background:var(--surface-2);color:var(--muted)}
+.composer-actions .secondary-button:hover{background:var(--surface-3);color:var(--text)}
+.composer-actions .open-button{background:var(--accent);color:var(--accent-ink)}
+.composer-actions .open-button:hover{background:var(--accent-strong);color:#fff}
+
+/* Short-lived success messages feel lightweight rather than sticky. */
+.status-toast{animation:merci-toast-in .18s ease-out both}
+@keyframes merci-toast-in{from{opacity:0;transform:translate(-50%,7px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast,.status-toast{backdrop-filter:blur(16px)}
