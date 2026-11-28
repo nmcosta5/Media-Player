@@ -335,9 +335,17 @@ useEffect(()=>{
  const adjustLyricsSync=(delta:number)=>{if(!lyricsSyncKey)return;setLyricsOffsets(old=>{const next={...old,[lyricsSyncKey]:Math.max(-15,Math.min(15,Math.round(((old[lyricsSyncKey]??0)+delta)*1000)/1000))};try{localStorage.setItem("merci:lyrics-offsets",JSON.stringify(next));}catch{}return next;});};
  useEffect(()=>{const retryWhenOnline=()=>{if(!navigator.onLine)return;lyricsRequestKey.current="";setLyricsRetry(value=>value+1);};window.addEventListener("online",retryWhenOnline);return()=>window.removeEventListener("online",retryWhenOnline);},[]);
  
+ const toggleLyricsFullscreen=async()=>{
+  const stage=document.querySelector(".lyrics-stage") as HTMLElement|null;
+  if(!stage)return;
+  try{
+   if(document.fullscreenElement===stage)await document.exitFullscreen();
+   else await stage.requestFullscreen();
+  }catch{setError("Could not enter lyrics fullscreen mode.");}
+ };
  const renderLyricsStage=(videoOverlay=false)=>!active?null:(
   <div className={videoOverlay?"lyrics-stage video-lyrics-stage":"lyrics-stage"} style={{"--lyrics-backdrop-brightness":String(lyricsBackdropBrightness/100)} as React.CSSProperties}>
-   <div className="lyrics-backdrop" aria-hidden="true" style={{backgroundImage:(active.thumbnail||itemArt(active))?"url("+JSON.stringify(active.thumbnail||itemArt(active))+")":undefined}}/>
+   <div className="lyrics-backdrop" aria-hidden="true" style={{backgroundImage:!videoOverlay&&(active.thumbnail||itemArt(active))?"url("+JSON.stringify(active.thumbnail||itemArt(active))+")":undefined}}/>
    <header className="lyrics-header">
     <button className="lyrics-back" onClick={()=>setLyricsOpen(false)}><ChevronLeft size={17}/> Back to player</button>
     <div className="lyrics-track"><div className="lyrics-cover">{itemArt(active)?<img src={itemArt(active)!} alt=""/>:<AudioWaveform size={25}/>}</div>
@@ -351,7 +359,7 @@ useEffect(()=>{
      <button onClick={()=>setLyricsFontSize(value=>Math.min(68,value+4))} disabled={lyricsFontSize>=68}>A+</button>
      <button className={lyricsAlign==="left"?"selected":""} onClick={()=>setLyricsAlign(value=>value==="center"?"left":"center")}>Align</button>
      <button onClick={findLyrics} disabled={lyricsLoading} title="Search lyrics again"><RotateCw size={15}/></button>
-     {videoOverlay&&<button className="lyrics-fullscreen-exit" onClick={enterFullscreen} title="Exit video fullscreen"><Minimize size={15}/> EXIT VIDEO</button>}
+     <button className="lyrics-fullscreen-exit" onClick={()=>void toggleLyricsFullscreen()} title="Toggle fullscreen lyrics"><Maximize size={15}/> FULLSCREEN</button>{videoOverlay&&<button className="lyrics-fullscreen-exit" onClick={enterFullscreen} title="Exit video fullscreen"><Minimize size={15}/> EXIT VIDEO</button>}
     </div>
    </header>
    {lyricsLoading?<div className="lyrics-empty"><AudioWaveform size={28}/><strong>Finding lyrics…</strong><span>Checking your saved lyrics and LRCLIB</span></div>
@@ -426,7 +434,7 @@ useEffect(()=>{
       <div className="cinema-control-dock">
        <div className="cinema-title-row">
         <div><strong title={titleFor(active)}>{titleFor(active)}</strong><small>{active.info?.artist||active.name} · Local video</small></div>
-        <span>{stamp(position)} <i>/</i> {stamp(duration)}</span>
+        <div className="cinema-title-actions"><span>{stamp(position)} <i>/</i> {stamp(duration)}</span><button className="cinema-queue-button" onClick={()=>toggleDrawer("queue")} title="Open playback queue" aria-label={"Open playback queue, "+items.length+" items"}><ListMusic size={17}/><small>{items.length}</small></button></div>
        </div>
        <div className="cinema-timeline">
         <div className="cinema-range-wrap">
