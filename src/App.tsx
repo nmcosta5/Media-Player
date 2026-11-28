@@ -282,11 +282,20 @@ useEffect(()=>{
  const itemArt=(item:Item)=>{
   const artwork=item.thumbnail||item.info?.artwork||(item.kind==="image"?item.url:null);
   if(artwork)return artwork;
+  if(item.kind==="video"){
+   const title=(item.info?.title||item.name.replace(/\\.[^.]+$/,"")).trim();
+   const safe=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480"><defs><linearGradient id="v" x2="1" y2="1"><stop stop-color="#1a3025"/><stop offset="1" stop-color="#080d0a"/></linearGradient><radialGradient id="g"><stop stop-color="#9ad5a7" stop-opacity=".28"/><stop offset="1" stop-color="#9ad5a7" stop-opacity="0"/></radialGradient></defs><rect width="720" height="480" fill="url(#v)"/><circle cx="360" cy="190" r="230" fill="url(#g)"/><g fill="none" stroke="#a6c9ac" stroke-opacity=".3"><path d="M0 80H720M0 400H720M90 0V480M630 0V480"/><circle cx="360" cy="190" r="116"/><circle cx="360" cy="190" r="88"/></g><circle cx="360" cy="190" r="38" fill="#a7c9ad" fill-opacity=".16" stroke="#b6d8bb" stroke-opacity=".8"/><path d="M350 168L383 190L350 212Z" fill="#e8f2e9"/><text x="42" y="360" fill="#f1f6f1" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700">'+safe(title.slice(0,42))+'</text><text x="44" y="392" fill="#9bb7a0" font-family="Segoe UI,Arial,sans-serif" font-size="12" letter-spacing="3">VIDEO PREVIEW · MERCI PLAYER</text></svg>';
+   return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+  }
   if(item.kind!=="audio")return null;
+  const defaultCover="./merci-player-cover.webp";
+  
   const title=(item.info?.title||item.name.replace(/\.[^.]+$/,"")).trim();
   const artist=(item.info?.artist||lyricsIdentityFor(item).artist||"LOCAL AUDIO").trim();
   const key=(title+"|"+artist).normalize("NFKC").toLocaleLowerCase();
   const cached=generatedCoverCache.get(key);
+  if(!cached){generatedCoverCache.set(key,defaultCover);return defaultCover;}
   if(cached)return cached;
   let hash=2166136261;
   for(let i=0;i<key.length;i++)hash=Math.imul(hash^key.charCodeAt(i),16777619);
@@ -354,7 +363,7 @@ useEffect(()=>{
     <div className="lyrics-actions">
      <button className={lyricsMode==="synced"?"selected":""} disabled={!lyricsData?.syncedLyrics} onClick={()=>setLyricsMode("synced")}>SYNCED</button>
      <button className={lyricsMode==="plain"?"selected":""} disabled={!lyricsData?.plainLyrics} onClick={()=>setLyricsMode("plain")}>PLAIN</button>
-     <button className="lyrics-editor-button" onClick={()=>setLyricsEditorOpen(true)} disabled={!lyricsLines.length}>SYNC STUDIO</button>
+     <button className="lyrics-editor-button" onClick={()=>setLyricsEditorOpen(true)} disabled={!lyricsLines.length}>CREATE SYNC</button>
      <button onClick={()=>setLyricsFontSize(value=>Math.max(28,value-4))} disabled={lyricsFontSize<=28}>A−</button>
      <button onClick={()=>setLyricsFontSize(value=>Math.min(68,value+4))} disabled={lyricsFontSize>=68}>A+</button>
      <button className={lyricsAlign==="left"?"selected":""} onClick={()=>setLyricsAlign(value=>value==="center"?"left":"center")}>Align</button>
@@ -364,7 +373,7 @@ useEffect(()=>{
    </header>
    {lyricsLoading?<div className="lyrics-empty"><AudioWaveform size={28}/><strong>Finding lyrics…</strong><span>Checking your saved lyrics and LRCLIB</span></div>
     :lyricsLines.length>0?<div className="lyrics-scroll" style={{textAlign:lyricsAlign}}>{lyricsLines.map((line,index)=><div key={index} ref={index===currentLyricIndex?activeLyricRef:undefined} className={index===currentLyricIndex?"lyric-line current":line.time===null?"lyric-line unsynced":index<currentLyricIndex?"lyric-line past":index===currentLyricIndex+1?"lyric-line next":index===currentLyricIndex+2?"lyric-line near":"lyric-line future"} style={{fontSize:"clamp(20px, "+(lyricsFontSize/16)+"vw, "+lyricsFontSize+"px)",textAlign:lyricsAlign}} onClick={()=>line.time!==null&&seek(Math.max(0,line.time+lyricOffset))}>{line.text}</div>)}</div>
-    :<div className="lyrics-empty"><Subtitles size={30}/><strong>{lyricsData?.status==="instrumental"?"Instrumental track":lyricsData?.status==="not-found"?"Lyrics not found":lyricsData?.status==="error"?"Lyrics unavailable":"No lyrics available"}</strong><span>{lyricsData?.message||"Search LRCLIB for this track or create your own synchronised lyrics."}</span><button className="open-button" onClick={findLyrics} disabled={lyricsLoading}>Find lyrics online</button><button className="topbar-primary" onClick={()=>setLyricsEditorOpen(true)}>Create / sync lyrics</button></div>}
+    :<div className="lyrics-empty"><Subtitles size={30}/><strong>{lyricsData?.status==="instrumental"?"Instrumental track":lyricsData?.status==="not-found"?"Lyrics not found":lyricsData?.status==="error"?"Lyrics unavailable":"No lyrics available"}</strong><span>{lyricsData?.message||"Search online for lyrics, or create sync timings for your own lyrics."}</span><button className="open-button" onClick={findLyrics} disabled={lyricsLoading}>Find lyrics online</button><button className="lyrics-create-sync" onClick={()=>setLyricsEditorOpen(true)}>Create sync</button></div>}
    <footer className="lyrics-footer">
     <div className="lyrics-appearance"><span>BACKGROUND</span><input aria-label="Lyrics background brightness" type="range" min="25" max="80" value={lyricsBackdropBrightness} onChange={event=>setLyricsBackdropBrightness(Number(event.target.value))}/><strong>{lyricsBackdropBrightness}%</strong></div>
     <div className="lyrics-sync" aria-label="Lyrics timing adjustment">
