@@ -189,7 +189,7 @@ export default function LyricsSyncStudio({
         <div className="sync-studio-content">
           <aside className="sync-studio-instructions">
             <span className="sync-section-label">HOW IT WORKS</span>
-            <h3>{hasTimeline ? "Correct timing drift" : "Create timed lyrics"}</h3>
+            <h3>{hasTimeline ? "Correct timing drift" : "Create sync timings"}</h3>
             <p>{hasTimeline
               ? "Select a lyric and capture the exact moment it begins. Add anchors at several points in the song to correct timing drift between them."
               : "Play the song, select the line you hear, then capture its start time. Continue through the lyrics to build a synchronised timeline."}</p>
