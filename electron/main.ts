@@ -17,7 +17,7 @@ function createWindow() {
   rendererReady = false;
   mainWindow = new BrowserWindow({
     width: 1440, height: 900, minWidth: 760, minHeight: 560,
-    backgroundColor: "#08090a", title: "Merci Player",
+    backgroundColor: "#111814", title: "Merci Player",
     icon: path.join(__dirname, "../build/icon.ico"),
     autoHideMenuBar: true,
     webPreferences: {
@@ -25,7 +25,7 @@ function createWindow() {
       contextIsolation: true, nodeIntegration: false, sandbox: false
     },
     titleBarStyle: "hidden",
-    titleBarOverlay: { color: "#17191b", symbolColor: "#c6c8ca", height: 42 }
+    titleBarOverlay: { color: "#17211b", symbolColor: "#d5e0d6", height: 58 }
   });
   if (isDev) mainWindow.loadURL("http://127.0.0.1:5173");
   else mainWindow.loadFile(path.join(__dirname, "../dist/index.html"));
@@ -210,19 +210,54 @@ async function getLyricsForTrack(input: { title: string; artist?: string; album?
       const result = await request(search);
       if (!result.response.ok && result.response.status >= 500) return { status: "error", message: "LRCLIB is temporarily unavailable. Please try again shortly." };
       const candidates = Array.isArray(result.data) ? result.data as LyricsRecord[] : [];
-      const normalise = (value: string) => value.toLocaleLowerCase().normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
-      const wantedTitle = normalise(title); const wantedArtist = normalise(artist); const wantedAlbum = normalise(album);
+      const normalise = (value: string) => value.toLocaleLowerCase().normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\b(?:official\s+(?:audio|video)|lyrics?\s+video|visualizer)\b/g, " ")
+        .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const wantedTitle = normalise(title);
+      const wantedArtist = normalise(artist);
+      const wantedAlbum = normalise(album);
+      const tokenSimilarity = (left: string, right: string) => {
+        const a = new Set(left.split(/\s+/).filter(Boolean));
+        const b = new Set(right.split(/\s+/).filter(Boolean));
+        if (!a.size || !b.size) return 0;
+        let shared = 0;
+        for (const token of a) if (b.has(token)) shared++;
+        return shared / new Set([...a, ...b]).size;
+      };
       const ranked = candidates.map(candidate => {
         const candidateTitle = normalise(candidate.trackName ?? candidate.name ?? "");
         const candidateArtist = normalise(candidate.artistName ?? "");
         const candidateAlbum = normalise(candidate.albumName ?? "");
-        let score = candidateTitle === wantedTitle ? 8 : candidateTitle.includes(wantedTitle) || wantedTitle.includes(candidateTitle) ? 3 : 0;
-        if (wantedArtist && candidateArtist) score += candidateArtist === wantedArtist ? 5 : candidateArtist.includes(wantedArtist) || wantedArtist.includes(candidateArtist) ? 2 : -2;
-        if (wantedAlbum && candidateAlbum) score += candidateAlbum === wantedAlbum ? 2 : 0;
-        if (duration && typeof candidate.duration === "number") score += Math.abs(candidate.duration - duration) <= 2 ? 3 : Math.abs(candidate.duration - duration) <= 8 ? 1 : -2;
-        return { candidate, score };
-      }).filter(value => value.score >= (wantedArtist ? 8 : 5)).sort((a, b) => b.score - a.score);
-      record = ranked.find(value => hasUsableLyrics(value.candidate))?.candidate ?? ranked[0]?.candidate ?? record;
+        const titleSimilarity = candidateTitle === wantedTitle ? 1 : tokenSimilarity(candidateTitle, wantedTitle);
+        let score = titleSimilarity * 10;
+        let reject = !candidateTitle || titleSimilarity < 0.45;
+        if (wantedArtist) {
+          if (!candidateArtist) score -= 1;
+          else if (candidateArtist === wantedArtist) score += 6;
+          else if (candidateArtist.includes(wantedArtist) || wantedArtist.includes(candidateArtist)) score += 2;
+          else { score -= 8; reject = true; }
+        }
+        if (wantedAlbum && candidateAlbum) {
+          if (candidateAlbum === wantedAlbum) score += 2;
+          else score -= 1;
+        }
+        let durationDelta = Number.POSITIVE_INFINITY;
+        if (duration && typeof candidate.duration === "number") {
+          durationDelta = Math.abs(candidate.duration - duration);
+          if (durationDelta <= 2) score += 5;
+          else if (durationDelta <= 5) score += 3;
+          else if (durationDelta <= 10) score += 1;
+          else if (durationDelta <= 25) score -= 4;
+          else { score -= 9; reject = true; }
+        }
+        if (typeof candidate.syncedLyrics === "string" && candidate.syncedLyrics.trim()) score += 1;
+        return { candidate, score, reject, durationDelta };
+      })
+        .filter(value => !value.reject && value.score >= (wantedArtist ? 10 : 7) && hasUsableLyrics(value.candidate))
+        .sort((a, b) => b.score - a.score || a.durationDelta - b.durationDelta);
+      // Do not silently choose a weak or clearly mismatched search result.
+      record = ranked[0]?.candidate ?? record;
     }
     if (!record) return { status: "not-found", message: "No matching lyrics were found on LRCLIB." };
     const syncedLyrics = typeof record.syncedLyrics === "string" && record.syncedLyrics.trim() ? record.syncedLyrics : null;
