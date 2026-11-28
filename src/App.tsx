@@ -176,12 +176,12 @@ const seek=(value:number)=>{const target=media.current;const safe=Math.max(0,Mat
   }
  },[items,playing,activeId]);
 
- useEffect(()=>{if(playing)return;
-  // Thumbnail extraction decodes video frames. Defer it during playback to avoid
-  // competing with the active decoder and audio pipeline.
+ useEffect(()=>{if(playing&&active?.kind==="video")return;
+  // Generate library previews in the background. Defer only while the active video
+  // is playing so thumbnail decoding never competes with the foreground video.
   const videoItems=items.filter(item=>item.kind==="video"&&!item.thumbnail&&!item.thumbnailAttempted&&!thumbnailJobs.current.has(item.id)&&!thumbnailActive.current.has(item.id)).slice(0,Math.max(0,1-thumbnailActive.current.size));
   for(const item of videoItems){thumbnailJobs.current.add(item.id);thumbnailActive.current.add(item.id);void createVideoThumbnail(item.url).then(thumbnail=>{setItems(old=>old.map(entry=>entry.id===item.id?{...entry,thumbnail:thumbnail??entry.thumbnail,thumbnailAttempted:true}:entry));}).finally(()=>{thumbnailActive.current.delete(item.id);});}
- },[items,playing]);
+ },[items,playing,active?.kind]);
  useEffect(()=>{
  const track=active;
  if(!track||track.kind==="image"){lyricsRequestKey.current="";setLyricsData(null);setLyricsLoading(false);return;}
