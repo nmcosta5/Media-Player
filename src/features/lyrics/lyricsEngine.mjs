@@ -90,23 +90,22 @@ export function applySyncAnchors(lines, anchors) {
 
   const mapTime = (sourceTime) => {
     if (deduped.length === 1) return sourceTime + (deduped[0].y - deduped[0].x);
-    let left = deduped[0];
-    let right = deduped[1];
-    if (sourceTime >= deduped[deduped.length - 1].x) {
-      left = deduped[deduped.length - 2];
-      right = deduped[deduped.length - 1];
-    } else if (sourceTime > deduped[0].x) {
-      for (let index = 0; index < deduped.length - 1; index++) {
-        if (sourceTime >= deduped[index].x && sourceTime <= deduped[index + 1].x) {
-          left = deduped[index];
-          right = deduped[index + 1];
-          break;
-        }
+    const first = deduped[0];
+    const last = deduped[deduped.length - 1];
+    // Outside the calibrated range, preserve the nearest anchor's fixed offset.
+    if (sourceTime <= first.x) return sourceTime + (first.y - first.x);
+    if (sourceTime >= last.x) return sourceTime + (last.y - last.x);
+
+    for (let index = 0; index < deduped.length - 1; index++) {
+      const left = deduped[index];
+      const right = deduped[index + 1];
+      if (sourceTime >= left.x && sourceTime <= right.x) {
+        const span = right.x - left.x;
+        const ratio = span === 0 ? 0 : (sourceTime - left.x) / span;
+        return left.y + (right.y - left.y) * ratio;
       }
     }
-    const span = right.x - left.x;
-    const ratio = span === 0 ? 0 : (sourceTime - left.x) / span;
-    return left.y + (right.y - left.y) * ratio;
+    return sourceTime + (last.y - last.x);
   };
 
   const byIndex = new Map(deduped.map((point) => [point.lineIndex, point.y]));
