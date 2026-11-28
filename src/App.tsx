@@ -48,7 +48,6 @@ type Playlist = {id:string;name:string;paths:string[]};
 const audio=/\.(mp3|wav|flac|aac|ogg|m4a|wma|aiff|opus)$/i;
 const video=/\.(mp4|mkv|avi|mov|webm|m4v|mpg|mpeg|wmv|ts)$/i;
 const image=/\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i;
-const generatedCoverCache = new Map<string,string>();
 const EQ_FREQS=[32,64,125,250,500,1000,2000,4000,8000,16000];
 const EQ_LABELS=["32","64","125","250","500","1k","2k","4k","8k","16k"];
 const stamp=(value:number)=>{if(!Number.isFinite(value)||value<0)return "0:00";const total=Math.floor(value),hours=Math.floor(total/3600),minutes=Math.floor(total%3600/60),seconds=total%60;return (hours?hours+":"+String(minutes).padStart(2,"0"):minutes)+":"+String(seconds).padStart(2,"0");};
@@ -176,12 +175,12 @@ const seek=(value:number)=>{const target=media.current;const safe=Math.max(0,Mat
   }
  },[items,playing,activeId]);
 
- useEffect(()=>{if(playing)return;
-  // Thumbnail extraction decodes video frames. Defer it during playback to avoid
-  // competing with the active decoder and audio pipeline.
+ useEffect(()=>{if(playing&&active?.kind==="video")return;
+  // Generate library previews in the background. Defer only while the active video
+  // is playing so thumbnail decoding never competes with the foreground video.
   const videoItems=items.filter(item=>item.kind==="video"&&!item.thumbnail&&!item.thumbnailAttempted&&!thumbnailJobs.current.has(item.id)&&!thumbnailActive.current.has(item.id)).slice(0,Math.max(0,1-thumbnailActive.current.size));
   for(const item of videoItems){thumbnailJobs.current.add(item.id);thumbnailActive.current.add(item.id);void createVideoThumbnail(item.url).then(thumbnail=>{setItems(old=>old.map(entry=>entry.id===item.id?{...entry,thumbnail:thumbnail??entry.thumbnail,thumbnailAttempted:true}:entry));}).finally(()=>{thumbnailActive.current.delete(item.id);});}
- },[items,playing]);
+ },[items,playing,active?.kind]);
  useEffect(()=>{
  const track=active;
  if(!track||track.kind==="image"){lyricsRequestKey.current="";setLyricsData(null);setLyricsLoading(false);return;}
@@ -282,47 +281,12 @@ useEffect(()=>{
  const itemArt=(item:Item)=>{
   const artwork=item.thumbnail||item.info?.artwork||(item.kind==="image"?item.url:null);
   if(artwork)return artwork;
-  if(item.kind!=="audio")return null;
+  if(item.kind==="audio")return "./merci-player-cover.svg";
+  if(item.kind!=="video")return null;
   const title=(item.info?.title||item.name.replace(/\.[^.]+$/,"")).trim();
-  const artist=(item.info?.artist||lyricsIdentityFor(item).artist||"LOCAL AUDIO").trim();
-  const key=(title+"|"+artist).normalize("NFKC").toLocaleLowerCase();
-  const cached=generatedCoverCache.get(key);
-  if(cached)return cached;
-  let hash=2166136261;
-  for(let i=0;i<key.length;i++)hash=Math.imul(hash^key.charCodeAt(i),16777619);
-  const palettes=[
-   ["#20362A","#111A14","#A7C6AA","#EAF1E9"],
-   ["#26342F","#131A18","#9BB7AC","#E8F0EB"],
-   ["#34382E","#191C16","#C2C9A3","#F1F0E4"],
-   ["#293944","#121B22","#A8C1C9","#ECF2F3"],
-   ["#3A302A","#1B1714","#C6A78F","#F1E9E1"],
-   ["#333447","#181924","#B6B7D0","#F0F0F5"]
-  ];
-  const palette=palettes[Math.abs(hash)%palettes.length];
   const safe=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
-  const angle=Math.abs(hash%360);
-  const svg=[
-   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">',
-   '<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="',palette[0],'"/><stop offset="1" stop-color="',palette[1],'"/></linearGradient>',
-   '<radialGradient id="halo"><stop stop-color="',palette[2],'" stop-opacity=".36"/><stop offset="1" stop-color="',palette[2],'" stop-opacity="0"/></radialGradient>',
-   '<pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="',palette[3],'" stroke-opacity=".045"/></pattern></defs>',
-   '<rect width="640" height="640" rx="34" fill="url(#bg)"/><rect width="640" height="640" rx="34" fill="url(#grid)"/>',
-   '<circle cx="320" cy="248" r="238" fill="url(#halo)"/>',
-   '<g transform="translate(320 248) rotate(',String(angle),')" fill="none" stroke="',palette[2],'" stroke-linecap="round">',
-   '<circle r="154" stroke-width="1.5" stroke-opacity=".55"/><circle r="124" stroke-width="1" stroke-opacity=".32"/><circle r="92" stroke-width="1" stroke-opacity=".24"/>',
-   '<path d="M-190 0H-154M154 0H190M0-190V-154M0 154V190" stroke-width="4" stroke-opacity=".7"/>',
-   '<path d="M-108-80C-62-154 55-154 108-80M-108 80C-62 154 55 154 108 80" stroke-width="3" stroke-opacity=".58"/></g>',
-   '<circle cx="320" cy="248" r="46" fill="',palette[2],'" fill-opacity=".14" stroke="',palette[2],'" stroke-opacity=".65" stroke-width="2"/>',
-   '<path d="M306 220L349 248L306 276Z" fill="',palette[3],'" opacity=".92"/>',
-   '<g fill="',palette[3],'" font-family="Segoe UI,Arial,sans-serif">',
-   '<text x="48" y="490" font-size="30" font-weight="700">',safe(title.slice(0,30)),'</text>',
-   '<text x="50" y="526" font-size="16" letter-spacing="2" opacity=".65">',safe(artist.slice(0,36).toLocaleUpperCase()),'</text></g>',
-   '<path d="M48 554H592" stroke="',palette[2],'" stroke-opacity=".3"/>',
-   '<text x="50" y="588" fill="',palette[2],'" font-family="Segoe UI,Arial,sans-serif" font-size="10" letter-spacing="3">MERCI PLAYER · GENERATED ARTWORK</text></svg>'
-  ].join("");
-  const result="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
-  generatedCoverCache.set(key,result);
-  return result;
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480"><defs><linearGradient id="v" x2="1" y2="1"><stop stop-color="#1a3025"/><stop offset="1" stop-color="#080d0a"/></linearGradient><radialGradient id="g"><stop stop-color="#9ad5a7" stop-opacity=".28"/><stop offset="1" stop-color="#9ad5a7" stop-opacity="0"/></radialGradient></defs><rect width="720" height="480" fill="url(#v)"/><circle cx="360" cy="190" r="230" fill="url(#g)"/><g fill="none" stroke="#a6c9ac" stroke-opacity=".3"><path d="M0 80H720M0 400H720M90 0V480M630 0V480"/><circle cx="360" cy="190" r="116"/><circle cx="360" cy="190" r="88"/></g><circle cx="360" cy="190" r="38" fill="#a7c9ad" fill-opacity=".16" stroke="#b6d8bb" stroke-opacity=".8"/><path d="M350 168L383 190L350 212Z" fill="#e8f2e9"/><text x="42" y="360" fill="#f1f6f1" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700">'+safe(title.slice(0,42))+'</text><text x="44" y="392" fill="#9bb7a0" font-family="Segoe UI,Arial,sans-serif" font-size="12" letter-spacing="3">VIDEO PREVIEW · MERCI PLAYER</text></svg>';
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
  };
  const titleFor=(item:Item)=>item.info?.title||(item.kind==="video"?lyricsIdentityFor(item).title:item.name.replace(/\.[^.]+$/,""));
  const lyricsLines=useMemo(()=>{const synced=parseLrc(lyricsData?.syncedLyrics||"");if(lyricsMode==="synced"&&synced.some(line=>line.time!==null))return synced;return parseLrc(lyricsData?.plainLyrics||lyricsData?.syncedLyrics||"");},[lyricsData,lyricsMode]);
@@ -335,9 +299,17 @@ useEffect(()=>{
  const adjustLyricsSync=(delta:number)=>{if(!lyricsSyncKey)return;setLyricsOffsets(old=>{const next={...old,[lyricsSyncKey]:Math.max(-15,Math.min(15,Math.round(((old[lyricsSyncKey]??0)+delta)*1000)/1000))};try{localStorage.setItem("merci:lyrics-offsets",JSON.stringify(next));}catch{}return next;});};
  useEffect(()=>{const retryWhenOnline=()=>{if(!navigator.onLine)return;lyricsRequestKey.current="";setLyricsRetry(value=>value+1);};window.addEventListener("online",retryWhenOnline);return()=>window.removeEventListener("online",retryWhenOnline);},[]);
  
+ const toggleLyricsFullscreen=async()=>{
+  const stage=document.querySelector(".lyrics-stage") as HTMLElement|null;
+  if(!stage)return;
+  try{
+   if(document.fullscreenElement===stage)await document.exitFullscreen();
+   else await stage.requestFullscreen();
+  }catch{setError("Could not enter lyrics fullscreen mode.");}
+ };
  const renderLyricsStage=(videoOverlay=false)=>!active?null:(
   <div className={videoOverlay?"lyrics-stage video-lyrics-stage":"lyrics-stage"} style={{"--lyrics-backdrop-brightness":String(lyricsBackdropBrightness/100)} as React.CSSProperties}>
-   <div className="lyrics-backdrop" aria-hidden="true" style={{backgroundImage:(active.thumbnail||itemArt(active))?"url("+JSON.stringify(active.thumbnail||itemArt(active))+")":undefined}}/>
+   <div className="lyrics-backdrop" aria-hidden="true" style={{backgroundImage:!videoOverlay&&(active.thumbnail||itemArt(active))?"url("+JSON.stringify(active.thumbnail||itemArt(active))+")":undefined}}/>
    <header className="lyrics-header">
     <button className="lyrics-back" onClick={()=>setLyricsOpen(false)}><ChevronLeft size={17}/> Back to player</button>
     <div className="lyrics-track"><div className="lyrics-cover">{itemArt(active)?<img src={itemArt(active)!} alt=""/>:<AudioWaveform size={25}/>}</div>
@@ -346,17 +318,17 @@ useEffect(()=>{
     <div className="lyrics-actions">
      <button className={lyricsMode==="synced"?"selected":""} disabled={!lyricsData?.syncedLyrics} onClick={()=>setLyricsMode("synced")}>SYNCED</button>
      <button className={lyricsMode==="plain"?"selected":""} disabled={!lyricsData?.plainLyrics} onClick={()=>setLyricsMode("plain")}>PLAIN</button>
-     <button className="lyrics-editor-button" onClick={()=>setLyricsEditorOpen(true)} disabled={!lyricsLines.length}>SYNC STUDIO</button>
+     <button className="lyrics-editor-button" onClick={()=>setLyricsEditorOpen(true)} >CREATE SYNC</button>
      <button onClick={()=>setLyricsFontSize(value=>Math.max(28,value-4))} disabled={lyricsFontSize<=28}>A−</button>
      <button onClick={()=>setLyricsFontSize(value=>Math.min(68,value+4))} disabled={lyricsFontSize>=68}>A+</button>
      <button className={lyricsAlign==="left"?"selected":""} onClick={()=>setLyricsAlign(value=>value==="center"?"left":"center")}>Align</button>
      <button onClick={findLyrics} disabled={lyricsLoading} title="Search lyrics again"><RotateCw size={15}/></button>
-     {videoOverlay&&<button className="lyrics-fullscreen-exit" onClick={enterFullscreen} title="Exit video fullscreen"><Minimize size={15}/> EXIT VIDEO</button>}
+     <button className="lyrics-fullscreen-exit" onClick={()=>void toggleLyricsFullscreen()} title="Toggle fullscreen lyrics"><Maximize size={15}/> FULLSCREEN</button>{videoOverlay&&<button className="lyrics-fullscreen-exit" onClick={enterFullscreen} title="Exit video fullscreen"><Minimize size={15}/> EXIT VIDEO</button>}
     </div>
    </header>
    {lyricsLoading?<div className="lyrics-empty"><AudioWaveform size={28}/><strong>Finding lyrics…</strong><span>Checking your saved lyrics and LRCLIB</span></div>
     :lyricsLines.length>0?<div className="lyrics-scroll" style={{textAlign:lyricsAlign}}>{lyricsLines.map((line,index)=><div key={index} ref={index===currentLyricIndex?activeLyricRef:undefined} className={index===currentLyricIndex?"lyric-line current":line.time===null?"lyric-line unsynced":index<currentLyricIndex?"lyric-line past":index===currentLyricIndex+1?"lyric-line next":index===currentLyricIndex+2?"lyric-line near":"lyric-line future"} style={{fontSize:"clamp(20px, "+(lyricsFontSize/16)+"vw, "+lyricsFontSize+"px)",textAlign:lyricsAlign}} onClick={()=>line.time!==null&&seek(Math.max(0,line.time+lyricOffset))}>{line.text}</div>)}</div>
-    :<div className="lyrics-empty"><Subtitles size={30}/><strong>{lyricsData?.status==="instrumental"?"Instrumental track":lyricsData?.status==="not-found"?"Lyrics not found":lyricsData?.status==="error"?"Lyrics unavailable":"No lyrics available"}</strong><span>{lyricsData?.message||"Search LRCLIB for this track or create your own synchronised lyrics."}</span><button className="open-button" onClick={findLyrics} disabled={lyricsLoading}>Find lyrics online</button><button className="topbar-primary" onClick={()=>setLyricsEditorOpen(true)}>Create / sync lyrics</button></div>}
+    :<div className="lyrics-empty"><Subtitles size={30}/><strong>{lyricsData?.status==="instrumental"?"Instrumental track":lyricsData?.status==="not-found"?"Lyrics not found":lyricsData?.status==="error"?"Lyrics unavailable":"No lyrics available"}</strong><span>{lyricsData?.message||"Search online for lyrics, or create sync timings for your own lyrics."}</span><button className="open-button" onClick={findLyrics} disabled={lyricsLoading}>Find lyrics online</button><button className="lyrics-create-sync" onClick={()=>setLyricsEditorOpen(true)}>Create sync</button></div>}
    <footer className="lyrics-footer">
     <div className="lyrics-appearance"><span>BACKGROUND</span><input aria-label="Lyrics background brightness" type="range" min="25" max="80" value={lyricsBackdropBrightness} onChange={event=>setLyricsBackdropBrightness(Number(event.target.value))}/><strong>{lyricsBackdropBrightness}%</strong></div>
     <div className="lyrics-sync" aria-label="Lyrics timing adjustment">
@@ -426,7 +398,7 @@ useEffect(()=>{
       <div className="cinema-control-dock">
        <div className="cinema-title-row">
         <div><strong title={titleFor(active)}>{titleFor(active)}</strong><small>{active.info?.artist||active.name} · Local video</small></div>
-        <span>{stamp(position)} <i>/</i> {stamp(duration)}</span>
+        <div className="cinema-title-actions"><span>{stamp(position)} <i>/</i> {stamp(duration)}</span><button className="cinema-queue-button" onClick={()=>toggleDrawer("queue")} title="Open playback queue" aria-label={"Open playback queue, "+items.length+" items"}><ListMusic size={17}/><small>{items.length}</small></button></div>
        </div>
        <div className="cinema-timeline">
         <div className="cinema-range-wrap">

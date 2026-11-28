@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07120c"/><stop offset=".52" stop-color="#101b14"/><stop offset="1" stop-color="#050907"/></linearGradient>
+ <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f7f4"/><stop offset=".45" stop-color="#a9b7ad"/><stop offset=".7" stop-color="#e7f0e8"/><stop offset="1" stop-color="#6a9f79"/></linearGradient>
+ <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c0f5ce"/><stop offset=".4" stop-color="#46c77b"/><stop offset="1" stop-color="#0b5d35"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#3ccf7d" stop-opacity=".3"/><stop offset="1" stop-color="#3ccf7d" stop-opacity="0"/></radialGradient>
+ <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="20"/></filter>
+ <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#d9f1df" stroke-opacity=".035"/></pattern>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/><rect width="1024" height="1024" fill="url(#grid)"/>
+<path d="M0 130C190 220 255 -30 485 0S760 150 1024 30V0H0Z" fill="#16804b" opacity=".16"/>
+<path d="M0 870C200 700 350 1030 590 900S840 780 1024 850V1024H0Z" fill="#16804b" opacity=".12"/>
+<circle cx="512" cy="420" r="340" fill="url(#glow)" filter="url(#shadow)"/>
+<circle cx="512" cy="420" r="285" fill="none" stroke="#75d997" stroke-opacity=".58" stroke-width="3"/>
+<circle cx="512" cy="420" r="264" fill="none" stroke="#c6f1d1" stroke-opacity=".16" stroke-width="2"/>
+<circle cx="512" cy="420" r="224" fill="none" stroke="#a9d9b5" stroke-opacity=".14" stroke-width="2"/>
+<g fill="none" stroke="#a9d9b5" stroke-linecap="round" opacity=".72">
+ <path d="M90 420H190M834 420H934" stroke-width="5"/>
+ <path d="M120 395V445M155 365V475M190 330V510M834 330V510M869 365V475M904 395V445" stroke-width="13"/>
+ <path d="M230 420H290M734 420H794" stroke-width="3" opacity=".55"/>
+</g>
+<g transform="translate(512 410)">
+ <path d="M-112 145V-105Q-112-135-83-117L52-25Q69-13 86-27L144-77V155Q144 180 121 168L-14 82Q-34 68-52 81L-85 105Q-112 125-112 145Z" fill="url(#metal)" stroke="#e5f4e8" stroke-opacity=".85" stroke-width="7" stroke-linejoin="round"/>
+ <path d="M-10 88L53 130Q75 145 94 130L144 94V155Q144 180 121 168L-14 82Q-34 68-52 81L-85 105Q-112 125-112 145V115L-60 75Q-34 55-10 88Z" fill="url(#green)" opacity=".92"/>
+ <path d="M-112 145V-105Q-112-135-83-117L52-25Q69-13 86-27L144-77" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="5" stroke-linecap="round"/>
+</g>
+<text x="512" y="820" text-anchor="middle" fill="#f2f7f3" font-family="Segoe UI,Arial,sans-serif" font-size="74" font-weight="700" letter-spacing="13">MERCI</text>
+<text x="512" y="890" text-anchor="middle" fill="#69d391" font-family="Segoe UI,Arial,sans-serif" font-size="42" font-weight="500" letter-spacing="19">PLAYER</text>
+<path d="M230 935H430M594 935H794" stroke="#76d99a" stroke-opacity=".65" stroke-width="3"/>
+<circle cx="512" cy="935" r="27" fill="#143b25" stroke="#76d99a" stroke-width="3"/>
+<path d="M504 920L527 935L504 950Z" fill="#dff6e5"/>
+</svg>
