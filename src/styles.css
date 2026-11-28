@@ -3513,3 +3513,8 @@ select {
   }
   .lyrics-scroll, .video-lyrics-stage .lyrics-scroll { scroll-behavior: auto; }
 }
+
+
+/* Keep the centered video action anchored while scaling on interaction. */
+.video-center-play:hover { transform: translate(-50%, -50%) scale(1.06); }
+.video-center-play:active { transform: translate(-50%, -50%) scale(.96); }
