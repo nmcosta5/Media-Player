@@ -1,5 +1,7 @@
 import { scoreLocalLyricsFilename } from "./localLyrics";
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { createHash } from "node:crypto";
+import { scoreReleaseGroupMatch } from "./musicArtwork";
 import { pathToFileURL } from "node:url";
 import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -123,159 +125,200 @@ let lyricsRequestTail: Promise<void> = Promise.resolve();
 let lyricsLastRequestAt = 0;
 let lyricsRetryAt = 0;
 
-async function getLyricsForTrack(input: { title: string; artist?: string; album?: string; duration?: number; filePath?: string }) {
+type LyricsResponse = {
+  status: string;
+  id?: number | null;
+  trackName?: string;
+  artistName?: string;
+  albumName?: string;
+  duration?: number | null;
+  syncedLyrics?: string | null;
+  plainLyrics?: string | null;
+  savedPath?: string;
+  source?: string;
+  message?: string;
+  retryAfter?: number | null;
+};
+const lyricsMemoryCache = new Map<string, LyricsResponse>();
+const lyricsInFlight = new Map<string, Promise<LyricsResponse>>();
+
+function lyricsResult(record: LyricsRecord, title: string, artist: string, album: string, directory: string, source: string): LyricsResponse {
+  const syncedLyrics = typeof record.syncedLyrics === "string" && record.syncedLyrics.trim() ? record.syncedLyrics : null;
+  const plainLyrics = typeof record.plainLyrics === "string" && record.plainLyrics.trim() ? record.plainLyrics : null;
+  return {
+    status: record.instrumental || (!syncedLyrics && !plainLyrics) ? "instrumental" : "found",
+    id: record.id ?? null,
+    trackName: record.trackName ?? record.name ?? title,
+    artistName: record.artistName ?? artist,
+    albumName: record.albumName ?? album,
+    duration: record.duration ?? null,
+    syncedLyrics,
+    plainLyrics,
+    savedPath: directory,
+    source
+  };
+}
+
+async function getLyricsForTrack(input: { title: string; artist?: string; album?: string; duration?: number; filePath?: string }): Promise<LyricsResponse> {
   const title = input.title.trim().slice(0, 240);
   const artist = (input.artist ?? "").trim().slice(0, 240);
   const album = (input.album ?? "").trim().slice(0, 240);
   const duration = Number.isFinite(input.duration) && Number(input.duration) >= 1 && Number(input.duration) <= 3600 ? Math.round(Number(input.duration)) : undefined;
   if (!title) return { status: "invalid", message: "Track title is missing." };
+
   const directory = lyricsDirectory();
   const baseName = safeLyricsName((artist ? artist + " - " : "") + title + (album ? " - " + album : ""));
   const localSynced = path.join(directory, baseName + ".lrc");
   const localPlain = path.join(directory, baseName + ".txt");
+  const cacheKey = [title, artist, album, duration ?? ""].map(value => String(value).normalize("NFKC").toLocaleLowerCase()).join("|");
 
-  const localFilenameScore = (fileName: string, preferredStem?: string) =>
-    scoreLocalLyricsFilename(fileName, title, artist, album, preferredStem, baseName);
+  const memoryHit = lyricsMemoryCache.get(cacheKey);
+  if (memoryHit) return { ...memoryHit, source: "LRCLIB memory cache" };
+  const pending = lyricsInFlight.get(cacheKey);
+  if (pending) return pending;
 
-  const scanLocalLyricsDirectory = async (folder: string, source: string, preferredStem?: string) => {
+  const operation = (async (): Promise<LyricsResponse> => {
+    const localFilenameScore = (fileName: string, preferredStem?: string) =>
+      scoreLocalLyricsFilename(fileName, title, artist, album, preferredStem, baseName);
+
+    const readLocalPair = async (folder: string, source: string, preferredStem?: string): Promise<LyricsResponse | null> => {
+      try {
+        const entries = await readdir(folder, { withFileTypes: true });
+        const candidates = entries
+          .filter(entry => entry.isFile())
+          .map(entry => ({
+            name: entry.name,
+            score: localFilenameScore(entry.name, preferredStem),
+            extension: path.extname(entry.name).toLocaleLowerCase(),
+            stem: path.parse(entry.name).name
+          }))
+          .filter(entry => entry.score >= (preferredStem ? 1000 : 100))
+          .sort((a, b) =>
+            b.score - a.score ||
+            (a.extension === b.extension ? a.name.localeCompare(b.name) : a.extension === ".lrc" ? -1 : 1)
+          );
+
+        const syncedCandidate = candidates.find(entry => entry.extension === ".lrc");
+        const plainCandidate = candidates.find(entry =>
+          entry.extension === ".txt" &&
+          (!syncedCandidate || entry.stem === syncedCandidate.stem || entry.score >= syncedCandidate.score)
+        );
+        const [syncedLyrics, plainLyrics] = await Promise.all([
+          syncedCandidate ? readFile(path.join(folder, syncedCandidate.name), "utf8").catch(() => null) : Promise.resolve(null),
+          plainCandidate ? readFile(path.join(folder, plainCandidate.name), "utf8").catch(() => null) : Promise.resolve(null)
+        ]);
+        const synced = typeof syncedLyrics === "string" && syncedLyrics.trim() ? syncedLyrics : null;
+        const plain = typeof plainLyrics === "string" && plainLyrics.trim() ? plainLyrics : null;
+        if (synced || plain) {
+          return {
+            status: "cached",
+            trackName: title,
+            artistName: artist,
+            albumName: album,
+            syncedLyrics: synced,
+            plainLyrics: plain,
+            savedPath: folder,
+            source
+          };
+        }
+      } catch { /* Missing or unreadable local lyric folders are not fatal. */ }
+      return null;
+    };
+
+    // Exact saved LRCLIB results are returned immediately on repeat playback.
     try {
-      const entries = await readdir(folder, { withFileTypes: true });
-      const candidates = entries
-        .filter(entry => entry.isFile())
-        .map(entry => ({ name: entry.name, score: localFilenameScore(entry.name, preferredStem), extension: path.extname(entry.name).toLocaleLowerCase(), stem: path.parse(entry.name).name }))
-        .filter(entry => entry.score >= 100)
-        .sort((a, b) => b.score - a.score || (a.extension === b.extension ? a.name.localeCompare(b.name) : a.extension === ".lrc" ? -1 : 1));
-
-      const syncedCandidate = candidates.find(entry => entry.extension === ".lrc");
-      const plainCandidate = candidates.find(entry => entry.extension === ".txt" &&
-        (!syncedCandidate || entry.stem === syncedCandidate.stem || entry.score >= syncedCandidate.score));
       const [syncedLyrics, plainLyrics] = await Promise.all([
-        syncedCandidate ? readFile(path.join(folder, syncedCandidate.name), "utf8").catch(() => null) : Promise.resolve(null),
-        plainCandidate ? readFile(path.join(folder, plainCandidate.name), "utf8").catch(() => null) : Promise.resolve(null)
+        readFile(localSynced, "utf8").catch(() => null),
+        readFile(localPlain, "utf8").catch(() => null)
       ]);
-      const synced = typeof syncedLyrics === "string" && syncedLyrics.trim() ? syncedLyrics : null;
-      const plain = typeof plainLyrics === "string" && plainLyrics.trim() ? plainLyrics : null;
-      if (synced || plain) {
+      if ((typeof syncedLyrics === "string" && syncedLyrics.trim()) ||
+          (typeof plainLyrics === "string" && plainLyrics.trim())) {
         return {
           status: "cached",
           trackName: title,
           artistName: artist,
           albumName: album,
-          syncedLyrics: synced,
-          plainLyrics: plain,
-          savedPath: folder,
-          source
+          syncedLyrics: typeof syncedLyrics === "string" && syncedLyrics.trim() ? syncedLyrics : null,
+          plainLyrics: typeof plainLyrics === "string" && plainLyrics.trim() ? plainLyrics : null,
+          savedPath: directory,
+          source: "Saved LRCLIB cache"
         };
       }
-    } catch { /* Missing or unreadable local lyric folders are not fatal. */ }
-    return null;
-  };
+    } catch { /* Continue to LRCLIB and local fallback. */ }
 
-  // Search the app's local lyrics library first, including older filenames and metadata variants.
-  const documentLyrics = await scanLocalLyricsDirectory(directory, "Local lyrics");
-  if (documentLyrics) return documentLyrics;
+    const request = async (url: URL): Promise<{ response: Response; data: unknown }> => {
+      const task = lyricsRequestTail.then(async () => {
+        const retryWait = Math.max(0, lyricsRetryAt - Date.now());
+        if (retryWait > 0) {
+          throw Object.assign(
+            new Error("LRCLIB rate limit cooldown is active. Try again in " + Math.ceil(retryWait / 1000) + " seconds."),
+            { retryAfter: Math.ceil(retryWait) }
+          );
+        }
+        const delay = Math.max(0, 350 - (Date.now() - lyricsLastRequestAt));
+        if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
+        lyricsLastRequestAt = Date.now();
 
-  // Then try a same-name sidecar and nearby lyrics files beside the selected media.
-  if (typeof input.filePath === "string" && input.filePath.length < 4096 && supportedMedia(input.filePath)) {
-    try {
-      const mediaPath = path.resolve(input.filePath);
-      const mediaStat = await stat(mediaPath);
-      if (mediaStat.isFile()) {
-        const mediaDirectory = path.dirname(mediaPath);
-        const mediaStem = path.basename(mediaPath, path.extname(mediaPath));
-        const sidecarLyrics = await scanLocalLyricsDirectory(mediaDirectory, "Local sidecar lyrics", mediaStem);
-        if (sidecarLyrics) return sidecarLyrics;
-      }
-    } catch { /* Media may have been moved or removed after it entered the library. */ }
-  }
-
-  const request = async (url: URL): Promise<{response: Response; data: unknown}> => {
-    const task = lyricsRequestTail.then(async () => {
-      const retryWait = Math.max(0, lyricsRetryAt - Date.now());
-      if (retryWait > 0) throw Object.assign(new Error("LRCLIB rate limit cooldown is active. Try again in " + Math.ceil(retryWait / 1000) + " seconds."), { retryAfter: Math.ceil(retryWait / 1000) });
-      const delay = Math.max(0, 350 - (Date.now() - lyricsLastRequestAt));
-      if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
-      lyricsLastRequestAt = Date.now();
-      const fetchOptions = { signal: AbortSignal.timeout(15000) };
-      let requestHeaders: Record<string, string> = { ...lyricsHeaders };
-      let response = await fetch(url, { ...fetchOptions, headers: requestHeaders });
-      // A stale or revoked public App ID must not disable anonymous LRCLIB access.
-      if (response.status === 401 && "Lrclib-App-Id" in requestHeaders) {
-        const fallbackHeaders = { ...requestHeaders };
-        delete fallbackHeaders["Lrclib-App-Id"];
-        requestHeaders = fallbackHeaders;
-        response = await fetch(url, { ...fetchOptions, headers: requestHeaders });
-      }
-      if (response.status === 429) {
-        const rawRetry = response.headers.get("retry-after") || "30";
-        const numericRetry = Number(rawRetry);
-        const parsedRetry = Number.isFinite(numericRetry) ? numericRetry : (Date.parse(rawRetry) - Date.now()) / 1000;
-        const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 30;
-        lyricsRetryAt = Date.now() + retryAfter * 1000 + Math.random() * retryAfter * 300;
-        throw Object.assign(new Error("LRCLIB rate limit reached. The app will respect its Retry-After window."), { retryAfter: Math.ceil(retryAfter) });
-      }
-      // LRCLIB can temporarily return 503 during maintenance or load spikes.
-      // Retry once when the server supplies a short Retry-After value.
-      if (response.status === 503) {
-        const rawRetry = response.headers.get("retry-after") || "1";
-        const numericRetry = Number(rawRetry);
-        const parsedRetry = Number.isFinite(numericRetry) ? numericRetry : (Date.parse(rawRetry) - Date.now()) / 1000;
-        const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 1;
-        if (retryAfter <= 4) {
-          await new Promise<void>(resolve => setTimeout(resolve, retryAfter * 1000 + Math.random() * retryAfter * 300));
+        const fetchOptions = { signal: AbortSignal.timeout(12000) };
+        let requestHeaders: Record<string, string> = { ...lyricsHeaders };
+        let response = await fetch(url, { ...fetchOptions, headers: requestHeaders });
+        if (response.status === 401 && "Lrclib-App-Id" in requestHeaders) {
+          const fallbackHeaders = { ...requestHeaders };
+          delete fallbackHeaders["Lrclib-App-Id"];
+          requestHeaders = fallbackHeaders;
           response = await fetch(url, { ...fetchOptions, headers: requestHeaders });
         }
-      }
-      if (!response.ok && response.status !== 404) {
-        if (response.status >= 500) return { response, data: null };
-        throw new Error("LRCLIB returned HTTP " + response.status);
-      }
-      const contentType = response.headers.get("content-type") || "";
-      const data = response.ok && contentType.includes("application/json") ? await response.json() as unknown : null;
-      return { response, data };
-    });
-    lyricsRequestTail = task.then(() => undefined, () => undefined);
-    return task;
-  };
-  let record: LyricsRecord | null = null;
-  try {
-    if (artist) {
-      const signature = new URL("https://lrclib.net/api/get");
-      signature.searchParams.set("track_name", title);
-      signature.searchParams.set("artist_name", artist);
-      if (album) signature.searchParams.set("album_name", album);
-      if (duration) signature.searchParams.set("duration", String(duration));
-      const exact = await request(signature);
-      if (exact.response.ok && exact.data && typeof exact.data === "object") record = exact.data as LyricsRecord;
-    }
-    const hasUsableLyrics = (candidate: LyricsRecord | null) => !!candidate && !candidate.instrumental && (
+        if (response.status === 429) {
+          const rawRetry = response.headers.get("retry-after") || "30";
+          const numericRetry = Number(rawRetry);
+          const parsedRetry = Number.isFinite(numericRetry) ? numericRetry : (Date.parse(rawRetry) - Date.now()) / 1000;
+          const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 30;
+          lyricsRetryAt = Date.now() + retryAfter * 1000 + Math.random() * retryAfter * 300;
+          throw Object.assign(new Error("LRCLIB rate limit reached. Retry-After will be respected."), { retryAfter: Math.ceil(retryAfter) });
+        }
+        if (response.status === 503) {
+          const rawRetry = response.headers.get("retry-after") || "1";
+          const numericRetry = Number(rawRetry);
+          const parsedRetry = Number.isFinite(numericRetry) ? numericRetry : (Date.parse(rawRetry) - Date.now()) / 1000;
+          const retryAfter = Number.isFinite(parsedRetry) ? Math.max(1, parsedRetry) : 1;
+          if (retryAfter <= 4) {
+            await new Promise<void>(resolve => setTimeout(resolve, retryAfter * 1000 + Math.random() * retryAfter * 300));
+            response = await fetch(url, { ...fetchOptions, headers: requestHeaders });
+          }
+        }
+        if (!response.ok && response.status !== 404) {
+          if (response.status >= 500) return { response, data: null };
+          throw new Error("LRCLIB returned HTTP " + response.status);
+        }
+        const contentType = response.headers.get("content-type") || "";
+        const data = response.ok && contentType.includes("application/json") ? await response.json() as unknown : null;
+        return { response, data };
+      });
+      lyricsRequestTail = task.then(() => undefined, () => undefined);
+      return task;
+    };
+
+    const hasUsableLyrics = (candidate: LyricsRecord | null) => !!candidate && (
       (typeof candidate.syncedLyrics === "string" && candidate.syncedLyrics.trim().length > 0) ||
       (typeof candidate.plainLyrics === "string" && candidate.plainLyrics.trim().length > 0)
     );
-    if (!hasUsableLyrics(record)) {
-      const search = new URL("https://lrclib.net/api/search");
-      if (artist) { search.searchParams.set("track_name", title); search.searchParams.set("artist_name", artist); }
-      else search.searchParams.set("q", title);
-      if (album) search.searchParams.set("album_name", album);
-      const result = await request(search);
-      if (!result.response.ok && result.response.status >= 500) return { status: "error", message: "LRCLIB is temporarily unavailable. Please try again shortly." };
-      const candidates = Array.isArray(result.data) ? result.data as LyricsRecord[] : [];
-      const normalise = (value: string) => value.toLocaleLowerCase().normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/\b(?:official\s+(?:audio|video)|lyrics?\s+video|visualizer)\b/g, " ")
-        .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const normalise = (value: string) => value.toLocaleLowerCase().normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\b(?:official\s+(?:audio|video)|lyrics?\s+video|visualizer)\b/g, " ")
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const tokenSimilarity = (left: string, right: string) => {
+      const a = new Set(left.split(/\s+/).filter(Boolean));
+      const b = new Set(right.split(/\s+/).filter(Boolean));
+      if (!a.size || !b.size) return 0;
+      let shared = 0;
+      for (const token of a) if (b.has(token)) shared++;
+      return shared / new Set([...a, ...b]).size;
+    };
+    const rankCandidates = (candidates: LyricsRecord[]) => {
       const wantedTitle = normalise(title);
       const wantedArtist = normalise(artist);
       const wantedAlbum = normalise(album);
-      const tokenSimilarity = (left: string, right: string) => {
-        const a = new Set(left.split(/\s+/).filter(Boolean));
-        const b = new Set(right.split(/\s+/).filter(Boolean));
-        if (!a.size || !b.size) return 0;
-        let shared = 0;
-        for (const token of a) if (b.has(token)) shared++;
-        return shared / new Set([...a, ...b]).size;
-      };
-      const ranked = candidates.map(candidate => {
+      return candidates.map(candidate => {
         const candidateTitle = normalise(candidate.trackName ?? candidate.name ?? "");
         const candidateArtist = normalise(candidate.artistName ?? "");
         const candidateAlbum = normalise(candidate.albumName ?? "");
@@ -303,25 +346,180 @@ async function getLyricsForTrack(input: { title: string; artist?: string; album?
         }
         if (typeof candidate.syncedLyrics === "string" && candidate.syncedLyrics.trim()) score += 1;
         return { candidate, score, reject, durationDelta };
-      })
-        .filter(value => !value.reject && value.score >= (wantedArtist ? 10 : 7) && hasUsableLyrics(value.candidate))
+      }).filter(value => !value.reject && value.score >= (wantedArtist ? 10 : 7) && hasUsableLyrics(value.candidate))
         .sort((a, b) => b.score - a.score || a.durationDelta - b.durationDelta);
-      // Do not silently choose a weak or clearly mismatched search result.
-      record = ranked[0]?.candidate ?? record;
+    };
+
+    let networkFailure: (Error & { retryAfter?: number }) | null = null;
+    let record: LyricsRecord | null = null;
+    try {
+      // The v1 search response already contains the lyric payload, so a good match needs only one request.
+      const search = new URL("https://lrclib.net/api/search");
+      if (artist) {
+        search.searchParams.set("track_name", title);
+        search.searchParams.set("artist_name", artist);
+      } else {
+        search.searchParams.set("q", title);
+      }
+      if (album) search.searchParams.set("album_name", album);
+      const result = await request(search);
+      if (!result.response.ok && result.response.status >= 500) throw new Error("LRCLIB is temporarily unavailable.");
+      const candidates = Array.isArray(result.data) ? result.data as LyricsRecord[] : [];
+      record = rankCandidates(candidates)[0]?.candidate ?? null;
+
+      // Targeted exact lookup is only used if the search results have no confident match.
+      if (!hasUsableLyrics(record) && artist) {
+        const signature = new URL("https://lrclib.net/api/get");
+        signature.searchParams.set("track_name", title);
+        signature.searchParams.set("artist_name", artist);
+        if (album) signature.searchParams.set("album_name", album);
+        if (duration) signature.searchParams.set("duration", String(duration));
+        const exact = await request(signature);
+        if (exact.response.ok && exact.data && typeof exact.data === "object") {
+          const candidate = exact.data as LyricsRecord;
+          if (hasUsableLyrics(candidate)) record = candidate;
+        }
+      }
+    } catch (error) {
+      networkFailure = error as Error & { retryAfter?: number };
     }
-    if (!record) return { status: "not-found", message: "No matching lyrics were found on LRCLIB." };
-    const syncedLyrics = typeof record.syncedLyrics === "string" && record.syncedLyrics.trim() ? record.syncedLyrics : null;
-    const plainLyrics = typeof record.plainLyrics === "string" && record.plainLyrics.trim() ? record.plainLyrics : null;
-    if (record.instrumental || (!syncedLyrics && !plainLyrics)) return { status: "instrumental", trackName: record.trackName ?? title, artistName: record.artistName ?? artist, message: "LRCLIB marks this track as instrumental or has no lyrics text." };
-    await mkdir(directory, { recursive: true });
-    if (syncedLyrics) await writeFile(localSynced, syncedLyrics + "\n", "utf8");
-    if (plainLyrics) await writeFile(localPlain, plainLyrics + "\n", "utf8");
-    return { status: "found", id: record.id ?? null, trackName: record.trackName ?? record.name ?? title, artistName: record.artistName ?? artist, albumName: record.albumName ?? album, duration: record.duration ?? duration ?? null, syncedLyrics, plainLyrics, savedPath: directory, source: "LRCLIB" };
-  } catch (error) {
-    const failure = error as Error & { retryAfter?: number };
-    return { status: "error", message: failure.message || "Could not reach LRCLIB.", retryAfter: failure.retryAfter ?? null };
+
+    if (record && hasUsableLyrics(record)) {
+      const result = lyricsResult(record, title, artist, album, directory, "LRCLIB");
+      if (result.status === "found") {
+        try {
+          await mkdir(directory, { recursive: true });
+          if (result.syncedLyrics) await writeFile(localSynced, result.syncedLyrics + "\n", "utf8");
+          if (result.plainLyrics) await writeFile(localPlain, result.plainLyrics + "\n", "utf8");
+        } catch { /* In-memory lyrics remain usable when disk caching is unavailable. */ }
+      }
+      return result;
+    }
+
+    // Fuzzy local filenames and same-name sidecars are an offline fallback after LRCLIB.
+    const documentLyrics = await readLocalPair(directory, "Local lyrics");
+    if (documentLyrics) return documentLyrics;
+    if (typeof input.filePath === "string" && input.filePath.length < 4096 && supportedMedia(input.filePath)) {
+      try {
+        const mediaPath = path.resolve(input.filePath);
+        const mediaStat = await stat(mediaPath);
+        if (mediaStat.isFile()) {
+          const sidecar = await readLocalPair(path.dirname(mediaPath), "Local sidecar lyrics", path.parse(mediaPath).name);
+          if (sidecar) return sidecar;
+        }
+      } catch { /* Media may have been moved or removed. */ }
+    }
+
+    if (networkFailure) {
+      return {
+        status: "error",
+        message: networkFailure.message || "Could not reach LRCLIB.",
+        retryAfter: networkFailure.retryAfter ?? null
+      };
+    }
+    return { status: "not-found", message: "No matching lyrics were found on LRCLIB or in local lyric files." };
+  })();
+
+  lyricsInFlight.set(cacheKey, operation);
+  try {
+    const result = await operation;
+    if (result.status === "found" || result.status === "cached" || result.status === "instrumental") {
+      lyricsMemoryCache.set(cacheKey, result);
+    }
+    return result;
+  } finally {
+    lyricsInFlight.delete(cacheKey);
   }
 }
+
+let musicBrainzTail: Promise<void> = Promise.resolve();
+let lastMusicBrainzRequestAt = 0;
+const artworkMemoryCache = new Map<string, string | null>();
+
+async function requestMusicBrainz(url: URL) {
+  const task = musicBrainzTail.then(async () => {
+    const delay = Math.max(0, 1050 - (Date.now() - lastMusicBrainzRequestAt));
+    if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
+    lastMusicBrainzRequestAt = Date.now();
+    return fetch(url, {
+      signal: AbortSignal.timeout(9000),
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "MerciPlayer/1.1.0 (https://github.com/nmcosta5/Media-Player)"
+      }
+    });
+  });
+  musicBrainzTail = task.then(() => undefined, () => undefined);
+  return task;
+}
+
+async function getArtworkForTrack(input: { title: string; artist?: string; album?: string }) {
+  const title = input.title.trim().slice(0, 240);
+  const artist = (input.artist ?? "").trim().slice(0, 240);
+  const album = (input.album ?? "").trim().slice(0, 240);
+  if (!title || !artist) return { artwork: null, source: "generated" };
+
+  const key = createHash("sha256").update([title, artist, album].join("|").toLocaleLowerCase()).digest("hex");
+  const remembered = artworkMemoryCache.get(key);
+  if (remembered !== undefined) return { artwork: remembered, source: remembered ? "MusicBrainz / Cover Art Archive" : "generated" };
+
+  const directory = path.join(app.getPath("userData"), "artwork-cache");
+  const cachedJson = path.join(directory, key + ".json");
+  try {
+    const cached = JSON.parse(await readFile(cachedJson, "utf8")) as { artwork?: string | null; expiresAt?: number };
+    if (cached.expiresAt && cached.expiresAt > Date.now()) {
+      artworkMemoryCache.set(key, cached.artwork ?? null);
+      return { artwork: cached.artwork ?? null, source: cached.artwork ? "Artwork cache" : "generated" };
+    }
+  } catch { /* No local artwork cache. */ }
+
+  try {
+    const albumQuery = album || title;
+    const search = new URL("https://musicbrainz.org/ws/2/release-group/");
+    search.searchParams.set("query", 'releasegroup:"' + albumQuery.replace(/["\\]/g, " ") + '" AND artist:"' + artist.replace(/["\\]/g, " ") + '"');
+    search.searchParams.set("fmt", "json");
+    search.searchParams.set("limit", "5");
+    const response = await requestMusicBrainz(search);
+    if (!response.ok) throw new Error("MusicBrainz artwork search failed.");
+    const payload = await response.json() as {
+      "release-groups"?: Array<{ id?: string; title?: string; score?: number; "artist-credit"?: Array<string | { name?: string; artist?: { name?: string } }> }>
+    };
+    const ranked = (payload["release-groups"] ?? [])
+      .map(group => ({ group, score: scoreReleaseGroupMatch(group, albumQuery, artist) }))
+      .filter(entry => entry.score >= 66 && !!entry.group.id)
+      .sort((a, b) => b.score - a.score);
+    const releaseGroupId = ranked[0]?.group.id;
+    if (!releaseGroupId) {
+      artworkMemoryCache.set(key, null);
+      await mkdir(directory, { recursive: true });
+      await writeFile(cachedJson, JSON.stringify({ artwork: null, expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000 }), "utf8");
+      return { artwork: null, source: "generated" };
+    }
+
+    const coverResponse = await fetch("https://coverartarchive.org/release-group/" + releaseGroupId + "/front-500", {
+      signal: AbortSignal.timeout(12000),
+      headers: { "User-Agent": "MerciPlayer/1.1.0 (https://github.com/nmcosta5/Media-Player)" }
+    });
+    if (!coverResponse.ok) throw new Error("No front cover is available for this release.");
+    const contentType = coverResponse.headers.get("content-type") || "image/jpeg";
+    if (!contentType.startsWith("image/")) throw new Error("Cover Art Archive returned a non-image response.");
+    const bytes = Buffer.from(await coverResponse.arrayBuffer());
+    if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("Artwork image size is invalid.");
+    const artwork = "data:" + contentType + ";base64," + bytes.toString("base64");
+    await mkdir(directory, { recursive: true });
+    await writeFile(cachedJson, JSON.stringify({ artwork, expiresAt: Date.now() + 180 * 24 * 60 * 60 * 1000 }), "utf8");
+    artworkMemoryCache.set(key, artwork);
+    return { artwork, source: "MusicBrainz / Cover Art Archive" };
+  } catch {
+    artworkMemoryCache.set(key, null);
+    try {
+      await mkdir(directory, { recursive: true });
+      await writeFile(cachedJson, JSON.stringify({ artwork: null, expiresAt: Date.now() + 24 * 60 * 60 * 1000 }), "utf8");
+    } catch { /* Artwork lookup is optional. */ }
+    return { artwork: null, source: "generated" };
+  }
+}
+
 app.whenReady().then(async () => {
   if (!singleInstanceLock) return;
   ipcMain.on("renderer:ready", () => { rendererReady = true; deliverPendingOpenFiles(); });
@@ -332,6 +530,18 @@ app.whenReady().then(async () => {
     const value = input as Record<string, unknown>;
     if (typeof value.title !== "string" || value.title.length > 240 || (value.artist !== undefined && typeof value.artist !== "string") || (value.album !== undefined && typeof value.album !== "string") || (value.filePath !== undefined && (typeof value.filePath !== "string" || value.filePath.length >= 4096))) return { status: "invalid", message: "Invalid track information." };
     return getLyricsForTrack({ title: value.title, artist: typeof value.artist === "string" ? value.artist : undefined, album: typeof value.album === "string" ? value.album : undefined, duration: typeof value.duration === "number" ? value.duration : undefined, filePath: typeof value.filePath === "string" ? value.filePath : undefined });
+  });
+  ipcMain.handle("media:artwork", async (_event, input: unknown) => {
+    if (!input || typeof input !== "object") return { artwork: null, source: "generated" };
+    const value = input as Record<string, unknown>;
+    if (typeof value.title !== "string" || value.title.length > 240 ||
+        typeof value.artist !== "string" || value.artist.length > 240 ||
+        (value.album !== undefined && typeof value.album !== "string")) return { artwork: null, source: "generated" };
+    return getArtworkForTrack({
+      title: value.title,
+      artist: value.artist,
+      album: typeof value.album === "string" ? value.album : undefined
+    });
   });
   ipcMain.handle("media:metadata", async (_event, filePath: string) => {
     try {
