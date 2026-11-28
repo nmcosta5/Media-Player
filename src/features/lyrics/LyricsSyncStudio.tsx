@@ -43,30 +43,7 @@ export default function LyricsSyncStudio({
   const [notice, setNotice] = useState("");
   const [showPlainEditor, setShowPlainEditor] = useState(false);
   const [plainDraft, setPlainDraft] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    const source = lines.length ? lines : parseLrc(plainLyrics || "");
-    setBaseLines(cloneLines(source));
-    setAnchors([]);
-    setSelectedIndex(0);
-    setAutoAdvance(true);
-    setNotice("");
-    setPlainDraft((plainLyrics || source.map((line) => line.text).join("\n")).trim());
-    setShowPlainEditor(!source.some((line) => line.time !== null));
-  }, [open, lines, plainLyrics]);
-
-  const previewLines = useMemo(
-    () => applySyncAnchors(baseLines, anchors),
-    [baseLines, anchors]
-  );
-  const selectedLine = previewLines[selectedIndex];
-  const timedCount = previewLines.filter((line) => line.time !== null).length;
-  const hasTimeline = baseLines.some((line) => line.time !== null);
-
-  if (!open) return null;
-
-  const setSelectedTime = () => {
+  const captureSelectedLine = () => {
     if (!selectedLine) return;
     const time = Math.max(0, getCurrentTime());
     if (!Number.isFinite(time)) {
@@ -82,6 +59,52 @@ export default function LyricsSyncStudio({
       setSelectedIndex((index) => Math.min(baseLines.length - 1, index + 1));
     }
   };
+
+
+  useEffect(() => {
+    if (!open) return;
+    const source = lines.length ? lines : parseLrc(plainLyrics || "");
+    setBaseLines(cloneLines(source));
+    setAnchors([]);
+    setSelectedIndex(0);
+    setAutoAdvance(true);
+    setNotice("");
+    setPlainDraft((plainLyrics || source.map((line) => line.text).join("\n")).trim());
+    setShowPlainEditor(!source.some((line) => line.time !== null));
+  }, [open, lines, plainLyrics]);
+  const previewLines = useMemo(
+    () => applySyncAnchors(baseLines, anchors),
+    [baseLines, anchors]
+  );
+  const selectedLine = previewLines[selectedIndex];
+  const timedCount = previewLines.filter((line) => line.time !== null).length;
+  const hasTimeline = baseLines.some((line) => line.time !== null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editing = !!target && (
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable
+      );
+      if (editing || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        captureSelectedLine();
+      } else if (event.code === "Space" && target?.tagName !== "BUTTON") {
+        event.preventDefault();
+        onTogglePlayback();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, selectedLine, selectedIndex, autoAdvance, baseLines.length, getCurrentTime, onTogglePlayback]);
+
+
+  if (!open) return null;
 
   const updateText = (index: number, text: string) => {
     setBaseLines((current) => current.map((line, lineIndex) =>
@@ -172,7 +195,7 @@ export default function LyricsSyncStudio({
               : "Play the song, select the line you hear, then capture its start time. Continue through the lyrics to build a synchronised timeline."}</p>
             <div className="sync-stat"><span>Timed lines</span><strong>{timedCount} / {previewLines.length}</strong></div>
             <div className="sync-stat"><span>Timing anchors</span><strong>{anchors.length}</strong></div>
-            <button className="sync-capture-button" onClick={setSelectedTime} disabled={!selectedLine}>
+            <button className="sync-capture-button" onClick={captureSelectedLine} disabled={!selectedLine}>
               <Clock3 size={16} /> Set selected line to current time
             </button>
             <div className="sync-selected">
@@ -232,7 +255,7 @@ export default function LyricsSyncStudio({
         </div>
 
         <footer className="sync-studio-footer">
-          <div className="sync-footer-note"><span>{anchors.length} calibration anchors</span><small>Changes are local until saved.</small></div>
+          <div className="sync-footer-note"><span>{anchors.length} calibration anchors</span><small>Press S to timestamp the selected line · Space to play or pause.</small></div>
           <div className="sync-footer-actions">
             <button className="sync-secondary" onClick={reset}><RotateCcw size={15} /> Reset edits</button>
             <button className="sync-secondary" onClick={download}><Download size={15} /> Export .LRC</button>
