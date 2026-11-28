@@ -9,7 +9,7 @@ import {
   Subtitles, Trash2, Volume2, VolumeX, X
 } from "lucide-react";
 import LyricsSyncStudio from "./features/lyrics/LyricsSyncStudio";
-import { normalizeLyricsKey, parseLrc, type LyricsLine } from "./features/lyrics/lyricsEngine.mjs";
+import { normalizeLyricsKey, parseLrc } from "./features/lyrics/lyricsEngine.mjs";
 
 
 type Kind = "audio" | "video" | "image";

@@ -258,6 +258,7 @@ async function getLyricsForTrack(input: { title: string; artist?: string; album?
         .sort((a, b) => b.score - a.score || a.durationDelta - b.durationDelta);
       // Do not silently choose a weak or clearly mismatched search result.
       record = ranked[0]?.candidate ?? record;
+    }
     if (!record) return { status: "not-found", message: "No matching lyrics were found on LRCLIB." };
     const syncedLyrics = typeof record.syncedLyrics === "string" && record.syncedLyrics.trim() ? record.syncedLyrics : null;
     const plainLyrics = typeof record.plainLyrics === "string" && record.plainLyrics.trim() ? record.plainLyrics : null;
