@@ -16,6 +16,7 @@
   "include": [
     "main.ts",
     "preload.ts",
-    "localLyrics.ts"
+    "localLyrics.ts",
+    "musicArtwork.ts"
   ]
 }
