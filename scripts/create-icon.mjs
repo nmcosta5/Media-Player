@@ -4,7 +4,7 @@ import sharp from "sharp";
 import pngToIco from "png-to-ico";
 
 const root = process.cwd();
-const source = path.join(root, "assets", "merci-player.svg");
+const source = path.join(root, "assets", "merci-player.png");
 const output = path.join(root, "build");
 await fs.mkdir(output, { recursive: true });
 const png = path.join(output, "icon.png");
