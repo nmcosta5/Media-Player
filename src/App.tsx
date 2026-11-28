@@ -284,7 +284,7 @@ useEffect(()=>{
   if(artwork)return artwork;
   if(item.kind==="audio")return "./merci-player-cover.svg";
   if(item.kind!=="video")return null;
-  const title=(item.info?.title||item.name.replace(/\\.[^.]+$/,"")).trim();
+  const title=(item.info?.title||item.name.replace(/\.[^.]+$/,"")).trim();
   const safe=(value:string)=>value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480"><defs><linearGradient id="v" x2="1" y2="1"><stop stop-color="#1a3025"/><stop offset="1" stop-color="#080d0a"/></linearGradient><radialGradient id="g"><stop stop-color="#9ad5a7" stop-opacity=".28"/><stop offset="1" stop-color="#9ad5a7" stop-opacity="0"/></radialGradient></defs><rect width="720" height="480" fill="url(#v)"/><circle cx="360" cy="190" r="230" fill="url(#g)"/><g fill="none" stroke="#a6c9ac" stroke-opacity=".3"><path d="M0 80H720M0 400H720M90 0V480M630 0V480"/><circle cx="360" cy="190" r="116"/><circle cx="360" cy="190" r="88"/></g><circle cx="360" cy="190" r="38" fill="#a7c9ad" fill-opacity=".16" stroke="#b6d8bb" stroke-opacity=".8"/><path d="M350 168L383 190L350 212Z" fill="#e8f2e9"/><text x="42" y="360" fill="#f1f6f1" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700">'+safe(title.slice(0,42))+'</text><text x="44" y="392" fill="#9bb7a0" font-family="Segoe UI,Arial,sans-serif" font-size="12" letter-spacing="3">VIDEO PREVIEW · MERCI PLAYER</text></svg>';
   return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
