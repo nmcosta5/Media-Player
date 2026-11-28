@@ -3,7 +3,7 @@ import {
   ArrowDown, ArrowUp, AudioLines, AudioWaveform, BookmarkPlus, ChevronLeft,
   ChevronRight, Clock3, FileImage, FileVideo, FolderOpen,
   FolderSearch, Heart, Home, Image as ImageIcon, Info, Keyboard, Library,
-  ListMusic, ListPlus, Maximize, Minimize, MoreHorizontal, Music2,
+  ListMusic, ListPlus, Maximize, Minimize, MoreHorizontal, Music2, PanelLeft,
   Pause, Pin, Play, Plus, PictureInPicture2, RectangleHorizontal, RotateCw,
   Search, Settings2, Shuffle, Repeat2, SkipBack, SkipForward, SlidersHorizontal,
   Subtitles, Trash2, Volume2, VolumeX, X
@@ -113,7 +113,6 @@ const toggleAlwaysOnTop=async()=>{if(!window.merci?.setAlwaysOnTop){setError("Al
 const cycleAB=()=>{if(loopA===null){setLoopA(position);setLoopB(null);setScanProgress("A–B loop start point set.");}else if(loopB===null&&position>loopA){setLoopB(position);setScanProgress("A–B loop range enabled.");}else{setLoopA(null);setLoopB(null);setScanProgress("A–B loop cleared.");}};
 const toggleBookmark=()=>{if(!active)return;const key=active.path??active.id;setBookmarks(old=>{const current=old[key]??[];const found=current.some(time=>Math.abs(time-position)<1);const next={...old,[key]:found?current.filter(time=>Math.abs(time-position)>=1):[...current,position].sort((a,b)=>a-b)};try{localStorage.setItem("merci:bookmarks",JSON.stringify(next));}catch{}return next;});setScanProgress("Playback bookmark updated.");};
 const setAudioOutput=async(deviceId:string)=>{const element=media.current as (HTMLMediaElement&{setSinkId?:(id:string)=>Promise<void>})|null;if(!element?.setSinkId){setError("Audio output switching is not supported on this system.");return;}try{await element.setSinkId(deviceId);setOutputDevice(deviceId);}catch{setError("Could not switch the audio output device.");}};
-const isBookmarked=!!active&&(bookmarks[active.path??active.id]??[]).some(time=>Math.abs(time-position)<1);
 const seek=(value:number)=>{const target=media.current;const safe=Math.max(0,Math.min(Number.isFinite(target?.duration)?target!.duration:value,value));if(target)target.currentTime=safe;setPosition(safe);};
  const previewSeek=(event:React.PointerEvent<HTMLInputElement>)=>{const rect=event.currentTarget.getBoundingClientRect();if(!rect.width||!duration)return;const percent=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));setSeekPreview({time:percent*duration,percent:percent*100});};
  const cycleAspect=()=>{const options=["Default","16:9","4:3","1:1","Fill"];setAspect(value=>options[(options.indexOf(value)+1)%options.length]);};
@@ -268,6 +267,7 @@ useEffect(()=>{
    <div className="brand-lockup"><div className="brand-mark"><AudioLines size={19}/></div><div><strong>Merci Player</strong><small>YOUR MEDIA SPACE</small></div></div><div className="topbar-divider"/>
    <div className="topbar-now"><span>{active?active.kind.toUpperCase()+" · NOW PLAYING":"PERSONAL MEDIA PLAYER"}</span><strong>{active?titleFor(active):"Ready when you are"}</strong></div>
    <div className="topbar-actions">
+    <button className="topbar-icon" onClick={()=>setSidebar(value=>!value)} title={sidebar?"Collapse navigation":"Expand navigation"} aria-label="Toggle navigation"><PanelLeft size={18}/></button>
     <button className="topbar-icon theme-switch" onClick={()=>setTheme(value=>value==="dark"?"light":"dark")} title={theme==="dark"?"Switch to light theme":"Switch to dark theme"}>{theme==="dark"?"☼":"◐"}</button>
     <button className="topbar-secondary" onClick={()=>void scanFolder()} disabled={scanBusy}><FolderSearch size={16}/><span>Open folder</span></button>
     <button className="topbar-primary" onClick={()=>void openFiles()}><Plus size={16}/><span>Open media</span></button>
