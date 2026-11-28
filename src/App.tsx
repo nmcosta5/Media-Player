@@ -289,7 +289,7 @@ useEffect(()=>{
    return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
   }
   if(item.kind!=="audio")return null;
-  const defaultCover="./merci-player-cover.webp";
+  const defaultCover="./merci-player-cover.svg";
   
   const title=(item.info?.title||item.name.replace(/\.[^.]+$/,"")).trim();
   const artist=(item.info?.artist||lyricsIdentityFor(item).artist||"LOCAL AUDIO").trim();
