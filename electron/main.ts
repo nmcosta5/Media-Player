@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
 import { watch, type FSWatcher } from "node:fs";
 import { createHash } from "node:crypto";
 import { scoreReleaseGroupMatch } from "./musicArtwork";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -608,6 +608,39 @@ app.whenReady().then(async () => {
         discNo: metadata.common.disk.no ?? null
       };
     } catch { return null; }
+  });
+  ipcMain.handle("media:import-playlist", async () => {
+    const result = await dialog.showOpenDialog({
+      title: "Import M3U playlist",
+      properties: ["openFile"],
+      filters: [{ name: "M3U playlists", extensions: ["m3u", "m3u8"] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return [];
+    const playlistPath = result.filePaths[0];
+    const source = await readFile(playlistPath, "utf8");
+    const entries = source.replace(/^\\uFEFF/, "").split(/\\r?\\n/)
+      .map(line => line.trim())
+      .filter(line => line && !line.startsWith("#"))
+      .slice(0, 2000);
+    const root = path.dirname(playlistPath);
+    const output: ReturnType<typeof asMediaFile>[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      let candidate = entry;
+      if (/^file:\\/\\//i.test(candidate)) {
+        try { candidate = fileURLToPath(new URL(candidate)); } catch { continue; }
+      } else if (!path.isAbsolute(candidate)) {
+        candidate = path.resolve(root, candidate);
+      }
+      candidate = path.resolve(candidate);
+      if (!supportedMedia(candidate) || seen.has(candidate.toLowerCase())) continue;
+      try {
+        if (!(await stat(candidate)).isFile()) continue;
+        seen.add(candidate.toLowerCase());
+        output.push(asMediaFile(candidate));
+      } catch { /* Missing playlist entries are skipped without aborting the rest. */ }
+    }
+    return output;
   });
   ipcMain.handle("media:open-one", () => chooseMedia(false));
   ipcMain.handle("media:open-folder", async () => {
