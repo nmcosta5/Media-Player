@@ -75,6 +75,8 @@ export default function App(){
  const [error,setError]=useState(""),[sidebar,setSidebar]=useState(true),[theme,setTheme]=useState<"dark"|"light">(()=>readStore("merci:theme","dark")),[settings,setSettings]=useState(false),[settingsTab,setSettingsTab]=useState<"playback"|"about">("playback"),[shortcutsOpen,setShortcutsOpen]=useState(false),[dragging,setDragging]=useState(false),[eqOpen,setEqOpen]=useState(false),[eqEnabled,setEqEnabled]=useState(true),[eqGains,setEqGains]=useState<number[]>(Array(10).fill(0)),[spectrum,setSpectrum]=useState<number[]>(Array(24).fill(3)),[drawer,setDrawer]=useState<Drawer>(null),[playlistComposerOpen,setPlaylistComposerOpen]=useState(false),[playlistNameDraft,setPlaylistNameDraft]=useState(""),[playlistDraftPaths,setPlaylistDraftPaths]=useState<string[]>([]),[playlistSelectedIds,setPlaylistSelectedIds]=useState<string[]>([]),[pendingPlaylistItemId,setPendingPlaylistItemId]=useState<string|null>(null),[scanBusy,setScanBusy]=useState(false),[scanProgress,setScanProgress]=useState(""),[fullscreen,setFullscreen]=useState(false),[controlsVisible,setControlsVisible]=useState(true),[widePlayer,setWidePlayer]=useState(false);
  const [studioOpen,setStudioOpen]=useState(false),[commandOpen,setCommandOpen]=useState(false);
  const [density,setDensity]=useState<"comfortable"|"compact">(()=>readStore("merci:density","comfortable"));
+ const [videoPreviewThumb,setVideoPreviewThumb]=useState<string|null>(null);
+ const previewVideoRef=useRef<HTMLVideoElement|null>(null),previewTimeRef=useRef<number|null>(null),previewTimerRef=useRef<number|undefined>(undefined);
  const [visualizer,setVisualizer]=useState<"bars"|"wave"|"mirror">(()=>readStore("merci:visualizer","bars"));
  const playedStatKey=useRef("");
  const attachMedia=useCallback((element:HTMLMediaElement|null)=>{media.current=element;},[]);
@@ -198,10 +200,32 @@ const cycleAB=()=>{if(loopA===null){setLoopA(position);setLoopB(null);setScanPro
 const toggleBookmark=()=>{if(!active)return;const key=active.path??active.id;setBookmarks(old=>{const current=old[key]??[];const found=current.some(time=>Math.abs(time-position)<1);const next={...old,[key]:found?current.filter(time=>Math.abs(time-position)>=1):[...current,position].sort((a,b)=>a-b)};try{localStorage.setItem("merci:bookmarks",JSON.stringify(next));}catch{}return next;});setScanProgress("Playback bookmark updated.");};
 const setAudioOutput=async(deviceId:string)=>{const element=media.current as (HTMLMediaElement&{setSinkId?:(id:string)=>Promise<void>})|null;if(!element?.setSinkId){setError("Audio output switching is not supported on this system.");return;}try{await element.setSinkId(deviceId);setOutputDevice(deviceId);}catch{setError("Could not switch the audio output device.");}};
 const seek=(value:number)=>{const target=media.current;const safe=Math.max(0,Math.min(Number.isFinite(target?.duration)?target!.duration:value,value));if(target)target.currentTime=safe;setPosition(safe);};
- const previewSeek=(event:React.PointerEvent<HTMLInputElement>)=>{const rect=event.currentTarget.getBoundingClientRect();if(!rect.width||!duration)return;const percent=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));setSeekPreview({time:percent*duration,percent:percent*100});};
+ const previewSeek=(event:React.PointerEvent<HTMLInputElement>)=>{
+  const rect=event.currentTarget.getBoundingClientRect();if(!rect.width||!duration)return;
+  const percent=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),time=percent*duration;
+  setSeekPreview({time,percent:percent*100});
+  if(previewTimerRef.current!==undefined)window.clearTimeout(previewTimerRef.current);
+  previewTimerRef.current=window.setTimeout(()=>{
+   previewTimerRef.current=undefined;previewTimeRef.current=time;
+   const preview=previewVideoRef.current;
+   if(preview&&preview.readyState>=1&&Math.abs(preview.currentTime-time)>.35){try{preview.currentTime=time;}catch{}}
+  },140);
+ };
  const cycleAspect=()=>{const options=["Default","16:9","4:3","1:1","Fill"];setAspect(value=>options[(options.indexOf(value)+1)%options.length]);};
  const toggleDrawer=(target:Exclude<Drawer,null>)=>{setDrawer(value=>value===target?null:target);setEqOpen(false);setSettings(false);setInfoOpen(false);setMenuOpen(null);};
  const favorite=()=>{if(!active)return;const token=active.path??active.id;setFavorites(old=>{const next=old.includes(token)?old.filter(id=>id!==token):[...old,token];try{localStorage.setItem("merci:favorites",JSON.stringify(next));}catch{}return next;});};
+ useEffect(()=>{
+  if(active?.kind!=="video"){previewVideoRef.current=null;setVideoPreviewThumb(null);return;}
+  const preview=document.createElement("video");preview.muted=true;preview.playsInline=true;preview.preload="metadata";preview.src=active.url;
+  const capture=()=>{
+   if(!preview.videoWidth||!preview.videoHeight)return;
+   try{const width=240,height=Math.max(1,Math.round(width*preview.videoHeight/preview.videoWidth));const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;const context=canvas.getContext("2d");if(!context)return;context.drawImage(preview,0,0,width,height);setVideoPreviewThumb(canvas.toDataURL("image/jpeg",.72));}catch{}
+  };
+  const ready=()=>{const time=previewTimeRef.current;if(time!==null&&Number.isFinite(preview.duration)){try{preview.currentTime=Math.min(Math.max(0,time),Math.max(0,preview.duration-.1));}catch{}}};
+  preview.addEventListener("loadedmetadata",ready);preview.addEventListener("seeked",capture);previewVideoRef.current=preview;preview.load();
+  return()=>{preview.removeEventListener("loadedmetadata",ready);preview.removeEventListener("seeked",capture);preview.pause();preview.removeAttribute("src");preview.load();previewVideoRef.current=null;};
+ },[activeId,active?.kind,active?.url]);
+ useEffect(()=>()=>{if(previewTimerRef.current!==undefined)window.clearTimeout(previewTimerRef.current);},[]);
  useEffect(()=>{if(!active||active.kind==="image")return;const element=media.current;if(!element)return;element.volume=muted?0:volume;element.playbackRate=rate;const output=element as HTMLMediaElement&{setSinkId?:(id:string)=>Promise<void>};if(outputDevice!=="default"&&output.setSinkId)void output.setSinkId(outputDevice).catch(()=>setError("Could not switch the audio output device."));if(playing)void element.play().then(()=>audioContext.current?.resume()).catch(()=>{setPlaying(false);setError("This file could not be played by the current media engine.");});else element.pause();},[activeId,playing,volume,muted,rate,outputDevice]);
  useEffect(()=>{if(!window.merci)return;
   // Keep background tag scanning off the playback path. While a song is playing,
@@ -499,8 +523,8 @@ useEffect(()=>{
        </div>
        <div className="cinema-timeline">
         <div className="cinema-range-wrap">
-         {seekPreview&&<div className="cinema-seek-preview" style={{left:seekPreview.percent+"%"}}>{stamp(seekPreview.time)}</div>}
-         <input className="cinema-seek" aria-label="Seek through video" aria-valuetext={stamp(position)+" of "+stamp(duration)} type="range" min="0" max={duration||0} step=".05" value={Math.min(position,duration||0)} onChange={event=>seek(Number(event.target.value))} onPointerMove={previewSeek} onPointerLeave={()=>setSeekPreview(null)} onPointerDown={previewSeek} onPointerUp={()=>setSeekPreview(null)} style={{"--played":(duration?position/duration*100:0)+"%","--buffered":Math.max(buffered,duration?position/duration*100:0)+"%"} as React.CSSProperties}/>
+         {seekPreview&&<div className="cinema-seek-preview" style={{left:seekPreview.percent+"%"}}>{videoPreviewThumb&&<img src={videoPreviewThumb} alt="Frame preview"/>}<span>{stamp(seekPreview.time)}</span></div>}
+         <input className="cinema-seek" aria-label="Seek through video" aria-valuetext={stamp(position)+" of "+stamp(duration)} type="range" min="0" max={duration||0} step=".05" value={Math.min(position,duration||0)} onChange={event=>seek(Number(event.target.value))} onPointerMove={previewSeek} onPointerLeave={()=>{setSeekPreview(null);setVideoPreviewThumb(null);previewTimeRef.current=null;}} onPointerDown={previewSeek} onPointerUp={()=>setSeekPreview(null)} style={{"--played":(duration?position/duration*100:0)+"%","--buffered":Math.max(buffered,duration?position/duration*100:0)+"%"} as React.CSSProperties}/>
         </div>
        </div>
        <div className="cinema-control-row">
