@@ -6,15 +6,17 @@ import {
   ListMusic, ListPlus, Maximize, Minimize, MoreHorizontal, Music2, PanelLeft,
   Pause, Pin, Play, Plus, PictureInPicture2, Ratio, RectangleHorizontal, Rewind, RotateCw,
   Search, Settings2, Shuffle, Repeat2, SkipBack, SkipForward, SlidersHorizontal,
-  Subtitles, Trash2, Volume2, VolumeX, X
+  Subtitles, Trash2, Volume2, VolumeX, X, Sparkles
 } from "lucide-react";
 import LyricsSyncStudio from "./features/lyrics/LyricsSyncStudio";
+import MediaStudio from "./features/studio/MediaStudio";
+import CommandPalette, { type PaletteCommand } from "./features/studio/CommandPalette";
 import { normalizeLyricsKey, parseLrc } from "./features/lyrics/lyricsEngine.mjs";
 
 
 type Kind = "audio" | "video" | "image";
 type MediaFile = { name:string; url:string; path?:string };
-type MediaInfo = {title:string|null;artist:string|null;album:string|null;year:number|null;artwork:string|null;duration:number|null;bitrate:number|null};
+type MediaInfo = {title:string|null;artist:string|null;album:string|null;year:number|null;artwork:string|null;duration:number|null;bitrate:number|null;genre?:string[];trackNo?:number|null;discNo?:number|null};
 type Item = {id:string;name:string;url:string;path?:string;kind:Kind;thumbnail?:string;thumbnailAttempted?:boolean;artworkAttempted?:boolean;info?:MediaInfo|null;metadataLoaded?:boolean};
 type View = "player" | "library" | "recent" | "favorites";
 type Drawer = "queue" | "playlists" | null;
@@ -71,6 +73,10 @@ export default function App(){
  const [items,setItems]=useState<Item[]>([]),[activeId,setActiveId]=useState<string|null>(null),[playing,setPlaying]=useState(false),[view,setView]=useState<View>("player"),[menuOpen,setMenuOpen]=useState<string|null>(null),[query,setQuery]=useState(""),[libraryFilter,setLibraryFilter]=useState<Kind|"all">("all"),[sortBy,setSortBy]=useState<"added"|"name"|"recent">("added"),[position,setPosition]=useState(0),[duration,setDuration]=useState(0),[buffered,setBuffered]=useState(0),[seekPreview,setSeekPreview]=useState<{time:number;percent:number}|null>(null),[loopA,setLoopA]=useState<number|null>(null),[loopB,setLoopB]=useState<number|null>(null),[volume,setVolume]=useState(.8),[muted,setMuted]=useState(false),[rate,setRate]=useState(1),[repeat,setRepeat]=useState(false),[shuffle,setShuffle]=useState(false),[favorites,setFavorites]=useState<string[]>(()=>readStore("merci:favorites",[])),[recentPaths,setRecentPaths]=useState<string[]>(()=>readStore("merci:recent",[])),[playlists,setPlaylists]=useState<Playlist[]>(()=>readStore("merci:playlists",[])),[bookmarks,setBookmarks]=useState<Record<string,number[]>>(()=>readStore("merci:bookmarks",{})),[videoBrightness,setVideoBrightness]=useState(100),[videoContrast,setVideoContrast]=useState(100),[videoSaturation,setVideoSaturation]=useState(100),[videoRotation,setVideoRotation]=useState(0),[pipActive,setPipActive]=useState(false),[alwaysOnTop,setAlwaysOnTopState]=useState(false),[infoOpen,setInfoOpen]=useState(false),[lyricsData,setLyricsData]=useState<LyricsPayload|null>(null),[lyricsLoading,setLyricsLoading]=useState(false),[lyricsOpen,setLyricsOpen]=useState(false),[lyricsEditorOpen,setLyricsEditorOpen]=useState(false),[lyricsRetry,setLyricsRetry]=useState(0),[lyricsMode,setLyricsMode]=useState<"synced"|"plain">("synced"),[lyricsFontSize,setLyricsFontSize]=useState(48),[lyricsBackdropBrightness,setLyricsBackdropBrightness]=useState(50),[lyricsAlign,setLyricsAlign]=useState<"center"|"left">("center"),[lyricsOffsets,setLyricsOffsets]=useState<Record<string,number>>(()=>readStore("merci:lyrics-offsets",{})),[sleepMinutes,setSleepMinutes]=useState(0),[audioOutputs,setAudioOutputs]=useState<MediaDeviceInfo[]>([]),[outputDevice,setOutputDevice]=useState("default");
  const [subtitle,setSubtitle]=useState<Subtitle|null>(null),[subtitleDelay,setSubtitleDelay]=useState(0),[subtitleSize,setSubtitleSize]=useState(26),[subtitleColor,setSubtitleColor]=useState("#ffffff"),[subtitleFont,setSubtitleFont]=useState("Arial"),[subtitleBg,setSubtitleBg]=useState(.55),[subtitleUrl,setSubtitleUrl]=useState<string|null>(null),[captions,setCaptions]=useState(true),[aspect,setAspect]=useState("Default");
  const [error,setError]=useState(""),[sidebar,setSidebar]=useState(true),[theme,setTheme]=useState<"dark"|"light">(()=>readStore("merci:theme","dark")),[settings,setSettings]=useState(false),[settingsTab,setSettingsTab]=useState<"playback"|"about">("playback"),[shortcutsOpen,setShortcutsOpen]=useState(false),[dragging,setDragging]=useState(false),[eqOpen,setEqOpen]=useState(false),[eqEnabled,setEqEnabled]=useState(true),[eqGains,setEqGains]=useState<number[]>(Array(10).fill(0)),[spectrum,setSpectrum]=useState<number[]>(Array(24).fill(3)),[drawer,setDrawer]=useState<Drawer>(null),[playlistComposerOpen,setPlaylistComposerOpen]=useState(false),[playlistNameDraft,setPlaylistNameDraft]=useState(""),[playlistDraftPaths,setPlaylistDraftPaths]=useState<string[]>([]),[playlistSelectedIds,setPlaylistSelectedIds]=useState<string[]>([]),[pendingPlaylistItemId,setPendingPlaylistItemId]=useState<string|null>(null),[scanBusy,setScanBusy]=useState(false),[scanProgress,setScanProgress]=useState(""),[fullscreen,setFullscreen]=useState(false),[controlsVisible,setControlsVisible]=useState(true),[widePlayer,setWidePlayer]=useState(false);
+ const [studioOpen,setStudioOpen]=useState(false),[commandOpen,setCommandOpen]=useState(false);
+ const [density,setDensity]=useState<"comfortable"|"compact">(()=>readStore("merci:density","comfortable"));
+ const [visualizer,setVisualizer]=useState<"bars"|"wave"|"mirror">(()=>readStore("merci:visualizer","bars"));
+ const playedStatKey=useRef("");
  const attachMedia=useCallback((element:HTMLMediaElement|null)=>{media.current=element;},[]);
  const lyricsRequestKey=useRef("");
  const thumbnailJobs=useRef<Set<string>>(new Set());
@@ -111,6 +117,22 @@ export default function App(){
   persistPlaylists(next);
   setPendingPlaylistItemId(null);
   setScanProgress("Added to playlist.");
+ };
+ const playStudioPaths=async(paths:string[])=>{
+  const unique=[...new Set(paths.filter(Boolean))];
+  if(!unique.length)return;
+  const byPath=new Map(items.filter(item=>item.path).map(item=>[item.path!,item]));
+  if(window.merci){
+   const missing=unique.filter(path=>!byPath.has(path));
+   if(missing.length){
+    const restored=await window.merci.restoreFiles(missing);
+    restored.map(createItem).filter((item):item is Item=>!!item).forEach(item=>{if(item.path)byPath.set(item.path,item);});
+   }
+  }
+  const ordered=unique.map(path=>byPath.get(path)).filter((item):item is Item=>!!item);
+  if(!ordered.length){setError("No available files matched this collection.");return;}
+  setItems(old=>{const merged=new Map(old.filter(item=>item.path).map(item=>[item.path!,item]));ordered.forEach(item=>{if(item.path)merged.set(item.path,item);});return [...merged.values()];});
+  const first=ordered[0];setActiveId(first.id);setPosition(0);setDuration(0);setBuffered(0);setPlaying(first.kind!=="image");setView("player");setDrawer(null);setStudioOpen(false);
  };
  const playPlaylist=async(list:Playlist)=>{if(!list.paths.length){setError("This playlist is empty. Add some media before playing it.");return;}const byPath=new Map(items.filter(item=>item.path).map(item=>[item.path!,item]));if(window.merci){const missing=list.paths.filter(path=>!byPath.has(path));if(missing.length){const restored=await window.merci.restoreFiles(missing);restored.map(createItem).filter((value):value is Item=>!!value).forEach(item=>{if(item.path)byPath.set(item.path,item);});}}const ordered=list.paths.map(path=>byPath.get(path)).filter((item):item is Item=>!!item);if(ordered.length){setItems(ordered);const selected=ordered[0];setActiveId(selected.id);setPosition(0);setDuration(0);setPlaying(selected.kind!=="image");setView("player");setDrawer(null);if(selected.path)remember([selected.path]);}else setError("None of the files in this playlist are available. Reopen their folder and add them again.");};
  const removeFromQueue=(id:string)=>{setItems(old=>old.filter(item=>item.id!==id));if(activeId===id){const next=items.find(item=>item.id!==id);if(next)select(next.id);else{setActiveId(null);setPlaying(false);}}};
@@ -220,6 +242,18 @@ useEffect(()=>{const video=media.current as HTMLVideoElement|null;if(!video||act
  useEffect(()=>{let cancelled=false;const paths=readStore<string[]>("merci:recent",[]);if(paths.length&&window.merci){void window.merci.restoreFiles(paths).then(files=>{if(cancelled)return;const restored=files.map(createItem).filter((item):item is Item=>!!item);setItems(old=>{const existing=new Set(old.map(item=>item.path));return[...old,...restored.filter(item=>!item.path||!existing.has(item.path))];});});}return()=>{cancelled=true;};},[]);
  useEffect(()=>{try{localStorage.setItem("merci:playlists",JSON.stringify(playlists));}catch{}},[playlists]);
  useEffect(()=>{try{localStorage.setItem("merci:theme",theme);}catch{}},[theme]);
+ useEffect(()=>{try{localStorage.setItem("merci:density",density);}catch{}},[density]);
+ useEffect(()=>{try{localStorage.setItem("merci:visualizer",visualizer);}catch{}},[visualizer]);
+ useEffect(()=>{
+  if(!active||!playing||active.kind==="image")return;
+  const key=active.path??active.id;
+  if(playedStatKey.current===key)return;
+  playedStatKey.current=key;
+  const saved=readStore<Record<string,{plays?:number;lastPlayed?:number;rating?:number}>>("merci:media-stats",{});
+  const previous=saved[key]||{};
+  saved[key]={...previous,plays:(previous.plays||0)+1,lastPlayed:Date.now()};
+  try{localStorage.setItem("merci:media-stats",JSON.stringify(saved));}catch{}
+ },[activeId,playing]);
  useEffect(()=>{
   if(!scanProgress||scanBusy&&scanProgress==="Opening media folder…")return;
   const timer=window.setTimeout(()=>setScanProgress(""),1750);
@@ -279,7 +313,8 @@ useEffect(()=>{
  useEffect(()=>{const off=window.merci?.onOpenFiles(files=>{if(files.length)addFiles(files);});window.merci?.ready();return()=>off?.();},[addFiles]);
  useEffect(()=>window.merci?.onMenu(action=>{if(action==="open"||action==="open-multiple")void openFiles();if(action==="open-folder")void scanFolder();if(action==="play-pause")toggle();if(action==="stop")stop();if(action==="fullscreen")enterFullscreen();}),[openFiles,toggle,scanFolder,stop,enterFullscreen]);
  const itemArt=(item:Item)=>{
-  const artwork=item.thumbnail||item.info?.artwork||(item.kind==="image"?item.url:null);
+  const custom=readStore<Record<string,string>>("merci:artwork-overrides",{});
+  const artwork=custom[item.path??item.id]||item.thumbnail||item.info?.artwork||(item.kind==="image"?item.url:null);
   if(artwork)return artwork;
   if(item.kind==="audio")return "./merci-player-cover.svg";
   if(item.kind!=="video")return null;
@@ -288,7 +323,10 @@ useEffect(()=>{
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="720" height="480" viewBox="0 0 720 480"><defs><linearGradient id="v" x2="1" y2="1"><stop stop-color="#1a3025"/><stop offset="1" stop-color="#080d0a"/></linearGradient><radialGradient id="g"><stop stop-color="#9ad5a7" stop-opacity=".28"/><stop offset="1" stop-color="#9ad5a7" stop-opacity="0"/></radialGradient></defs><rect width="720" height="480" fill="url(#v)"/><circle cx="360" cy="190" r="230" fill="url(#g)"/><g fill="none" stroke="#a6c9ac" stroke-opacity=".3"><path d="M0 80H720M0 400H720M90 0V480M630 0V480"/><circle cx="360" cy="190" r="116"/><circle cx="360" cy="190" r="88"/></g><circle cx="360" cy="190" r="38" fill="#a7c9ad" fill-opacity=".16" stroke="#b6d8bb" stroke-opacity=".8"/><path d="M350 168L383 190L350 212Z" fill="#e8f2e9"/><text x="42" y="360" fill="#f1f6f1" font-family="Segoe UI,Arial,sans-serif" font-size="26" font-weight="700">'+safe(title.slice(0,42))+'</text><text x="44" y="392" fill="#9bb7a0" font-family="Segoe UI,Arial,sans-serif" font-size="12" letter-spacing="3">VIDEO PREVIEW · MERCI PLAYER</text></svg>';
   return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
  };
- const titleFor=(item:Item)=>item.info?.title||(item.kind==="video"?lyricsIdentityFor(item).title:item.name.replace(/\.[^.]+$/,""));
+ const titleFor=(item:Item)=>{
+  const override=readStore<Record<string,{title?:string}>>("merci:metadata-overrides",{});
+  return override[item.path??item.id]?.title||item.info?.title||(item.kind==="video"?lyricsIdentityFor(item).title:item.name.replace(/\.[^.]+$/,""));
+ };
  const lyricsLines=useMemo(()=>{const synced=parseLrc(lyricsData?.syncedLyrics||"");if(lyricsMode==="synced"&&synced.some(line=>line.time!==null))return synced;return parseLrc(lyricsData?.plainLyrics||lyricsData?.syncedLyrics||"");},[lyricsData,lyricsMode]);
  const lyricsSyncKey=lyricsIdentity?normalizeLyricsKey(lyricsIdentity.title,lyricsIdentity.artist,lyricsIdentity.album):"";
  const lyricOffset=lyricsOffsets[lyricsSyncKey]??0;
@@ -349,11 +387,27 @@ useEffect(()=>{
   </div>
  );
  const mediaStyle={objectFit:(aspect==="Fill"?"cover":"contain") as "cover"|"contain",filter:videoBrightness!==100||videoContrast!==100||videoSaturation!==100?`brightness(${videoBrightness/100}) contrast(${videoContrast/100}) saturate(${videoSaturation/100})`:"none",transform:videoRotation?`rotate(${videoRotation}deg)`:"none",transformOrigin:"center"};
- return <div className="app-shell redesigned-shell" data-theme={theme} onDragOver={event=>{event.preventDefault();setDragging(true);}} onDragLeave={event=>{if(event.target===event.currentTarget)setDragging(false);}} onDrop={event=>{event.preventDefault();setDragging(false);addFiles(Array.from(event.dataTransfer.files));}}>
+ const paletteCommands:PaletteCommand[]=[
+  {id:"open",title:"Open media",description:"Choose one or more local media files",keywords:"file audio video image",shortcut:"Ctrl + O",run:()=>void openFiles()},
+  {id:"folder",title:"Scan media folder",description:"Add media from a folder or shared network location",keywords:"directory library nas network",shortcut:"Ctrl + Shift + O",run:()=>void scanFolder()},
+  {id:"library",title:"Open library",description:"Browse your media collection",keywords:"collection tracks browse",shortcut:"Ctrl + L",run:()=>setView("library")},
+  {id:"studio",title:"Open Media Studio",description:"Manage ratings, artwork, metadata and smart collections",keywords:"artist album genre tools",run:()=>setStudioOpen(true)},
+  {id:"queue",title:"Open playback queue",description:"View and reorder queued media",keywords:"tracks playlist",shortcut:"T",run:()=>toggleDrawer("queue")},
+  {id:"playlists",title:"Open playlists",description:"Manage saved playlists",keywords:"collection mix",run:()=>toggleDrawer("playlists")},
+  {id:"equalizer",title:"Open equalizer",description:"Adjust the 10-band audio equalizer",keywords:"sound bass treble",run:()=>setEqOpen(true)},
+  {id:"lyrics",title:"Open lyrics",description:"Show synchronized lyrics for the current song",keywords:"lrclib lyrics",run:()=>setLyricsOpen(true)},
+  {id:"theme",title:"Toggle light / dark theme",description:"Switch the application appearance",keywords:"appearance brightness",run:()=>setTheme(value=>value==="dark"?"light":"dark")},
+  {id:"fullscreen",title:"Toggle fullscreen",description:"Enter or exit video fullscreen",keywords:"cinema video",shortcut:"F",run:()=>void enterFullscreen()},
+  {id:"shuffle",title:"Toggle shuffle",description:"Enable or disable randomized playback",keywords:"random",run:()=>setShuffle(value=>!value)},
+  {id:"repeat",title:"Toggle repeat",description:"Repeat the current queue",keywords:"loop",run:()=>setRepeat(value=>!value)},
+  {id:"shortcuts",title:"Keyboard shortcuts",description:"Show the shortcut reference",keywords:"help keys",shortcut:"?",run:()=>setShortcutsOpen(true)},
+ ];
+ return <div className="app-shell redesigned-shell" data-theme={theme} data-density={density} onDragOver={event=>{event.preventDefault();setDragging(true);}} onDragLeave={event=>{if(event.target===event.currentTarget)setDragging(false);}} onDrop={event=>{event.preventDefault();setDragging(false);addFiles(Array.from(event.dataTransfer.files));}}>
   <header className="app-topbar">
    <div className="brand-lockup"><img className="brand-logo" src="./merci-player.webp" alt="" /><div><strong>Merci Player</strong><small>YOUR MEDIA SPACE</small></div></div><div className="topbar-divider"/>
    <div className="topbar-now"><span>{active?active.kind.toUpperCase()+" · NOW PLAYING":"PERSONAL MEDIA PLAYER"}</span><strong>{active?titleFor(active):"Ready when you are"}</strong></div>
    <div className="topbar-actions">
+    <button className="topbar-icon" onClick={()=>setCommandOpen(true)} title="Command palette · Ctrl+K" aria-label="Open command palette"><Search size={18}/></button>
     <button className="topbar-icon" onClick={()=>setSidebar(value=>!value)} title={sidebar?"Collapse navigation":"Expand navigation"} aria-label="Toggle navigation"><PanelLeft size={18}/></button>
     <button className="topbar-icon theme-switch" onClick={()=>setTheme(value=>value==="dark"?"light":"dark")} title={theme==="dark"?"Switch to light theme":"Switch to dark theme"}>{theme==="dark"?"☼":"◐"}</button>
     <button className="topbar-secondary" onClick={()=>void scanFolder()} disabled={scanBusy}><FolderSearch size={16}/><span>Open folder</span></button>
@@ -361,6 +415,7 @@ useEffect(()=>{
     <div className="topbar-more-wrap"><button className="topbar-icon" onClick={()=>setMenuOpen(value=>value==="main"?null:"main")} aria-label="More options"><MoreHorizontal size={19}/></button>
      {menuOpen==="main"&&<div className="app-menu-popover floating-panel" data-floating>
       <button onClick={()=>{void openFiles();setMenuOpen(null);}}><FolderOpen size={15}/> Open media <kbd>Ctrl+O</kbd></button><button onClick={()=>{void scanFolder();setMenuOpen(null);}}><FolderSearch size={15}/> Open folder</button>
+      <button onClick={()=>{setStudioOpen(true);setMenuOpen(null);}}><Sparkles size={15}/> Media Studio</button><button onClick={()=>{setCommandOpen(true);setMenuOpen(null);}}><Search size={15}/> Command palette <kbd>Ctrl+K</kbd></button>
       <button onClick={()=>{toggleDrawer("queue");setMenuOpen(null);}}><ListMusic size={15}/> Playback queue</button><button onClick={()=>{toggleDrawer("playlists");setMenuOpen(null);}}><ListPlus size={15}/> Playlist manager</button><hr/>
       <button onClick={()=>{setEqOpen(true);setSettings(false);setInfoOpen(false);setMenuOpen(null);}}><SlidersHorizontal size={15}/> Audio equalizer</button><button onClick={()=>{setSettingsTab("playback");setSettings(true);setEqOpen(false);setInfoOpen(false);setMenuOpen(null);}}><Settings2 size={15}/> Player settings</button>
       <button onClick={()=>{setInfoOpen(true);setSettings(false);setEqOpen(false);setMenuOpen(null);}}><Info size={15}/> Media information</button><button onClick={()=>{setShortcutsOpen(true);setMenuOpen(null);}}><Keyboard size={15}/> Keyboard shortcuts <kbd>?</kbd></button><button onClick={()=>{void toggleAlwaysOnTop();setMenuOpen(null);}}><Pin size={15}/> {alwaysOnTop?"Disable":"Enable"} always on top</button>
@@ -444,7 +499,7 @@ useEffect(()=>{
      :<><audio ref={attachMedia} key={active.id} src={active.url} preload="auto" className="audio-engine"/>{lyricsOpen?renderLyricsStage():<div className="audio-stage" style={{backgroundImage:itemArt(active)?"url("+JSON.stringify(itemArt(active))+")":undefined}}><div className="audio-player-card">
        <div className="audio-art-wrap">{itemArt(active)?<img className="audio-cover-art" src={itemArt(active)!} alt={active.info?.album||active.name}/>:<div className="audio-cover-placeholder"><AudioLines size={56}/></div>}<div className={playing?"audio-art-glow active":"audio-art-glow"}/></div>
        <div className="audio-info-column"><span className="eyebrow">NOW PLAYING</span><h2>{titleFor(active)}</h2><p>{active.info?.artist||lyricsIdentityFor(active).artist||"Unknown artist"}{active.info?.album?" · "+active.info.album:""}</p>
-        <div className={playing?"audio-visualizer live":"audio-visualizer"}>{spectrum.map((height,index)=><i key={index} style={{height:height+"px"}}/>)}</div>
+        <div className={"audio-visualizer live mode-"+visualizer}>{spectrum.map((height,index)=><i key={index} style={{height:(visualizer==="mirror"?Math.max(4,height*.68):visualizer==="wave"?Math.max(4,Math.abs(Math.sin(index*.72))*height):height)+"px"}}/>)}</div>
         <div className="audio-progress"><div className="audio-progress-head"><span>{stamp(position)}</span><span>{stamp(duration)}</span></div><input className="audio-seek" aria-label="Seek through audio" type="range" min="0" max={duration||0} step=".05" value={Math.min(position,duration||0)} onChange={event=>seek(Number(event.target.value))} style={{"--played":(duration?position/duration*100:0)+"%"} as React.CSSProperties}/></div>
         <div className="audio-control-row"><button className={shuffle?"audio-option active":"audio-option"} onClick={()=>setShuffle(value=>!value)} title="Shuffle"><Shuffle size={18}/></button><button className="audio-transport" onClick={()=>step(-1)} title="Previous"><SkipBack size={20} fill="currentColor"/></button><button className="audio-play-main" onClick={toggle} title={playing?"Pause":"Play"}>{playing?<Pause size={23} fill="currentColor"/>:<Play size={23} fill="currentColor"/>}</button><button className="audio-transport" onClick={()=>step(1)} title="Next"><SkipForward size={20} fill="currentColor"/></button><button className={repeat?"audio-option active":"audio-option"} onClick={()=>setRepeat(value=>!value)} title="Repeat"><Repeat2 size={18}/></button><span className="audio-control-spacer"/><button className="audio-option" onClick={()=>setEqOpen(true)} title="Equalizer"><SlidersHorizontal size={18}/></button><button className="audio-option" onClick={()=>setMuted(value=>!value)} title="Mute">{muted?<VolumeX size={18}/>:<Volume2 size={18}/>}</button><input className="audio-volume-range" aria-label="Volume" type="range" min="0" max="1" step=".01" value={muted?0:volume} onChange={event=>{setVolume(Number(event.target.value));setMuted(false);}}/></div>
        </div></div></div>}</>}
@@ -517,6 +572,20 @@ useEffect(()=>{
     <div className="composer-actions"><button type="button" className="secondary-button" onClick={()=>setPlaylistComposerOpen(false)}>Cancel</button><button type="submit" className="open-button"><Plus size={15}/> Create playlist</button></div>
    </form>
   </div>}
+  <MediaStudio
+   open={studioOpen}
+   onClose={()=>setStudioOpen(false)}
+   items={items}
+   activeItemId={activeId}
+   videoElement={active?.kind==="video"?(media.current as HTMLVideoElement|null):null}
+   onPlayPaths={paths=>void playStudioPaths(paths)}
+   onArtworkChange={(key,artwork)=>setItems(old=>old.map(item=>(item.path??item.id)===key?{...item,thumbnail:artwork,info:item.info?{...item.info,artwork}:item.info}:item))}
+   onDensityChange={setDensity}
+   onVisualizerChange={setVisualizer}
+   density={density}
+   visualizer={visualizer}
+  />
+  <CommandPalette open={commandOpen} onClose={()=>setCommandOpen(false)} commands={paletteCommands}/>
   <LyricsSyncStudio open={lyricsEditorOpen} title={lyricsData?.trackName||lyricsIdentity?.title||"Untitled track"} artist={lyricsData?.artistName||lyricsIdentity?.artist||""} lines={lyricsLines} plainLyrics={lyricsData?.plainLyrics} position={position} getCurrentTime={()=>media.current?.currentTime??position} playing={playing} onSeek={seek} onTogglePlayback={toggle} onClose={()=>setLyricsEditorOpen(false)} onSave={(savedLines,lrc)=>{
     try{
       const store=JSON.parse(localStorage.getItem("merci:custom-lyrics")||"{}") as Record<string,{syncedLyrics?:string;plainLyrics?:string;trackName?:string;artistName?:string}>;
