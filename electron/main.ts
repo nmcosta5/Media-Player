@@ -61,12 +61,12 @@ function replayGainTag(native: unknown, kind: "track" | "album"): number | null 
       if (!rawTag || typeof rawTag !== "object") continue;
       const tag = rawTag as { id?: unknown; description?: unknown; value?: unknown };
       const nested = tag.value && typeof tag.value === "object" ? tag.value as { description?: unknown; value?: unknown } : null;
-      const descriptor = [tag.id, tag.description, nested?.description].map(value => String(value ?? "")).join(" ").toLowerCase().replace(/[\\s-]+/g, "_");
+      const descriptor = [tag.id, tag.description, nested?.description].map(value => String(value ?? "")).join(" ").toLowerCase().replace(/[\s-]+/g, "_");
       if (!descriptor.includes(target)) continue;
       const rawValue = nested?.value ?? tag.value;
       const candidates = Array.isArray(rawValue) ? rawValue : [rawValue];
       for (const candidate of candidates) {
-        const match = String(candidate ?? "").match(/[-+]?\\d+(?:\\.\\d+)?/);
+        const match = String(candidate ?? "").match(/[-+]?\d+(?:\.\d+)?/);
         if (match) return Math.max(-24, Math.min(12, Number(match[0])));
       }
     }
