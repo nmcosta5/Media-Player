@@ -173,9 +173,18 @@ export default function MediaStudio({
     setMessage("M3U playlist exported.");
   };
 
-  const importM3U = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  const importM3U = async (event?: ChangeEvent<HTMLInputElement>) => {
+    const file = event?.target.files?.[0];
+    if (event) event.target.value = "";
+    if (!event && window.merci?.importPlaylist) {
+      try {
+        const files = await window.merci.importPlaylist();
+        const paths = files.map(value => value.path).filter(Boolean);
+        if (paths.length) { onPlayPaths(paths); setMessage("Imported " + paths.length + " local playlist entries."); }
+        else setMessage("No available supported media files were found in that playlist.");
+      } catch { setMessage("The selected playlist could not be imported."); }
+      return;
+    }
     if (!file) return;
     try {
       const source = (await file.text()).replace(/^\uFEFF/, "");
@@ -188,7 +197,7 @@ export default function MediaStudio({
         return existing || (absolute ? path : null);
       }).filter((value): value is string => !!value);
       const unique = [...new Set(resolved)];
-      if (unique.length) { onPlayPaths(unique); setMessage("Loaded " + unique.length + " M3U entries. Missing paths are checked on import."); }
+      if (unique.length) { onPlayPaths(unique); setMessage("Loaded " + unique.length + " M3U entries."); }
       else setMessage("No usable playlist paths were found in this file.");
     } catch { setMessage("This playlist could not be read."); }
   };
@@ -275,7 +284,7 @@ export default function MediaStudio({
       <header className="studio-header">
         <div className="studio-brand"><span className="studio-mark"><Sparkles size={18}/></span><div><strong>Media Studio</strong><small>YOUR COLLECTION · YOUR CONTROLS</small></div></div>
         <div className="studio-header-actions">
-          <button onClick={() => importRef.current?.click()}><Upload size={15}/> Import M3U</button>
+          <button onClick={() => window.merci?.importPlaylist ? void importM3U() : importRef.current?.click()}><Upload size={15}/> Import M3U</button>
           <button onClick={() => exportM3U()}><Download size={15}/> Export M3U</button>
           <button className="studio-close" onClick={onClose} aria-label="Close Media Studio"><X size={18}/></button>
         </div>
