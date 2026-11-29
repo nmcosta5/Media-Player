@@ -22,20 +22,34 @@ export default function CommandPalette({ open, onClose, commands }: Props) {
     return commands.filter(command => [command.title, command.description, command.keywords || ""].join(" ").toLowerCase().includes(value));
   }, [commands, query]);
 
+  const filteredRef = useRef(filtered);
+  const activeIndexRef = useRef(activeIndex);
+  const onCloseRef = useRef(onClose);
+  filteredRef.current = filtered;
+  activeIndexRef.current = activeIndex;
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open) { setQuery(""); setActiveIndex(0); return; }
     const focus = window.setTimeout(() => input.current?.focus(), 0);
     const onKey = (event: KeyboardEvent) => {
-      if (!open) return;
       event.stopImmediatePropagation();
-      if (event.key === "Escape") { event.preventDefault(); onClose(); }
-      else if (event.key === "ArrowDown") { event.preventDefault(); setActiveIndex(index => Math.min(filtered.length - 1, index + 1)); }
-      else if (event.key === "ArrowUp") { event.preventDefault(); setActiveIndex(index => Math.max(0, index - 1)); }
-      else if (event.key === "Enter") { event.preventDefault(); filtered[activeIndex]?.run(); onClose(); }
+      if (event.key === "Escape") { event.preventDefault(); onCloseRef.current(); }
+      else if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActiveIndex(index => Math.min(filteredRef.current.length - 1, index + 1));
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActiveIndex(index => Math.max(0, index - 1));
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        filteredRef.current[activeIndexRef.current]?.run();
+        onCloseRef.current();
+      }
     };
     window.addEventListener("keydown", onKey, true);
     return () => { window.clearTimeout(focus); window.removeEventListener("keydown", onKey, true); };
-  }, [open, filtered, activeIndex, onClose]);
+  }, [open]);
 
   useEffect(() => setActiveIndex(0), [query]);
 
