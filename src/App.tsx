@@ -504,6 +504,7 @@ useEffect(()=>{
     <div className="rail-section-label">WORKSPACE</div>
     {([[ "player","Home",Home],[ "library","Library",Library],[ "recent","Recent",Clock3],[ "favorites","Favorites",Heart]] as const).map(([id,label,Icon])=><button key={id} className={view===id?"rail-link active":"rail-link"} onClick={()=>setView(id)}><Icon size={18}/><span>{label}</span>{id==="library"&&items.length>0?<small>{items.length}</small>:null}</button>)}
     <div className="rail-separator"/><div className="rail-section-label">YOUR MUSIC</div>
+    <button className="rail-link" onClick={()=>setStudioOpen(true)}><Sparkles size={18}/><span>Media Studio</span></button>
     <button className="rail-link" onClick={()=>toggleDrawer("queue")}><ListMusic size={18}/><span>Queue</span>{items.length>0&&<small>{items.length}</small>}</button><button className="rail-link" onClick={()=>toggleDrawer("playlists")}><ListPlus size={18}/><span>Playlists</span>{playlists.length>0&&<small>{playlists.length}</small>}</button>
     <div className="rail-bottom"><button className="rail-link" onClick={()=>{setEqOpen(true);setSettings(false);setInfoOpen(false);}}><SlidersHorizontal size={18}/><span>Equalizer</span></button><button className="rail-link" onClick={()=>setShortcutsOpen(true)}><Keyboard size={18}/><span>Shortcuts</span></button>
      <div className="rail-version"><img className="brand-logo small" src="./merci-player.webp" alt="" /><span>MERCI PLAYER<strong>DESKTOP</strong></span></div>
