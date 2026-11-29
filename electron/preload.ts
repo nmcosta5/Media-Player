@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("merci", {
   getLyrics: (input: {title:string;artist?:string;album?:string;duration?:number;filePath?:string}): Promise<{status:string;trackName?:string;artistName?:string;albumName?:string;duration?:number|null;plainLyrics?:string|null;syncedLyrics?:string|null;savedPath?:string;source?:string;message?:string;retryAfter?:number|null}> => ipcRenderer.invoke("lyrics:get", input),
   getMetadata: (filePath: string): Promise<{title:string|null;artist:string|null;album:string|null;year:number|null;artwork:string|null;duration:number|null;bitrate:number|null;genre?:string[];trackNo?:number|null;discNo?:number|null}|null> => ipcRenderer.invoke("media:metadata", filePath),
   getArtwork: (input: {title:string;artist:string;album?:string}): Promise<{artwork:string|null;source:string}> => ipcRenderer.invoke("media:artwork", input),
+  importPlaylist: (): Promise<MediaFile[]> => ipcRenderer.invoke("media:import-playlist"),
   openOne: (): Promise<MediaFile[]> => ipcRenderer.invoke("media:open-one"),
   openFolder: (): Promise<MediaFile[]> => ipcRenderer.invoke("media:open-folder"),
   restoreFiles: (paths: string[]): Promise<MediaFile[]> => ipcRenderer.invoke("media:restore-files", paths),
