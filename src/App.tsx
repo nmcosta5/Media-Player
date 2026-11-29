@@ -646,6 +646,7 @@ useEffect(()=>{
    videoElement={active?.kind==="video"?(media.current as HTMLVideoElement|null):null}
    onPlayPaths={paths=>void playStudioPaths(paths)}
    onArtworkChange={(key,artwork)=>setItems(old=>old.map(item=>(item.path??item.id)===key?{...item,thumbnail:artwork,info:item.info?{...item.info,artwork}:item.info}:item))}
+   onMetadataChange={key=>setItems(old=>old.map(item=>(item.path??item.id)===key?{...item}:item))}
    onDensityChange={setDensity}
    onVisualizerChange={setVisualizer}
    density={density}
