@@ -35,6 +35,7 @@ type Props = {
   videoElement?: HTMLVideoElement | null;
   onPlayPaths: (paths: string[]) => void;
   onArtworkChange: (key: string, artwork: string) => void;
+  onMetadataChange: (key: string) => void;
   onDensityChange: (density: "comfortable" | "compact") => void;
   onVisualizerChange: (mode: "bars" | "wave" | "mirror") => void;
   density: "comfortable" | "compact";
@@ -54,7 +55,7 @@ const formatTime = (seconds: number) => {
 
 export default function MediaStudio({
   open, onClose, items, activeItemId, videoElement, onPlayPaths, onArtworkChange,
-  onDensityChange, onVisualizerChange, density, visualizer
+  onDensityChange, onVisualizerChange, density, visualizer, onMetadataChange
 }: Props) {
   const [collection, setCollection] = useState<Collection>("all");
   const [query, setQuery] = useState("");
@@ -144,7 +145,7 @@ export default function MediaStudio({
       year: (draft.year || "").trim().slice(0, 8)
     } };
     setOverrides(next);
-    try { localStorage.setItem("merci:metadata-overrides", JSON.stringify(next)); setMessage("Merci Player details saved."); }
+    try { localStorage.setItem("merci:metadata-overrides", JSON.stringify(next)); onMetadataChange(key); setMessage("Merci Player details saved."); }
     catch { setMessage("Details could not be saved in this profile."); }
   };
 
@@ -180,10 +181,14 @@ export default function MediaStudio({
       const paths = source.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith("#"));
       const exact = new Map(items.filter(item => item.path).map(item => [item.path!.toLowerCase(), item.path!]));
       const names = new Map(items.filter(item => item.path).map(item => [basename(item.path!), item.path!]));
-      const matched = paths.map(path => exact.get(path.toLowerCase()) || names.get(basename(path))).filter((value): value is string => !!value);
-      const unique = [...new Set(matched)];
-      if (unique.length) { onPlayPaths(unique); setMessage("Imported " + unique.length + " matching items from the M3U file."); }
-      else setMessage("No playlist entries matched files in the current library. Add the folder first, then import again.");
+      const resolved = paths.map(path => {
+        const existing = exact.get(path.toLowerCase()) || names.get(basename(path));
+        const absolute = path.startsWith("/") || /^[a-z]:[\\/]/i.test(path) || /^\\\\/.test(path);
+        return existing || (absolute ? path : null);
+      }).filter((value): value is string => !!value);
+      const unique = [...new Set(resolved)];
+      if (unique.length) { onPlayPaths(unique); setMessage("Loaded " + unique.length + " M3U entries. Missing paths are checked on import."); }
+      else setMessage("No usable playlist paths were found in this file.");
     } catch { setMessage("This playlist could not be read."); }
   };
 
@@ -246,6 +251,7 @@ export default function MediaStudio({
 
   const audioTracks = (videoElement as (HTMLVideoElement & { audioTracks?: ArrayLike<{ id: string; label: string; language: string; enabled: boolean }> }) | null)?.audioTracks;
   const chapterTrack = Array.from(videoElement?.textTracks || []).find(track => track.kind === "chapters");
+  const subtitleTracks = Array.from(videoElement?.textTracks || []).filter(track => track.kind !== "chapters" && track.kind !== "metadata");
 
   if (!open) return null;
 
@@ -327,9 +333,10 @@ export default function MediaStudio({
           {selected?.kind === "video" && videoElement && <section className="studio-video-tools">
             <div><b>Video tracks & chapters</b><small>Switch available embedded tracks or jump to a chapter.</small></div>
             {audioTracks && audioTracks.length > 0 && <label>Audio track<select value={Array.from(audioTracks).findIndex(track => track.enabled)} onChange={event => { Array.from(audioTracks).forEach((track, index) => { track.enabled = index === Number(event.target.value); }); }}><option value="-1">Default</option>{Array.from(audioTracks).map((track, index) => <option value={index} key={track.id || index}>{track.label || track.language || "Track " + (index + 1)}</option>)}</select></label>}
+            {subtitleTracks.length > 0 && <label>Subtitle track<select value={subtitleTracks.findIndex(track => track.mode === "showing")} onChange={event => subtitleTracks.forEach((track, index) => { track.mode = index === Number(event.target.value) ? "showing" : "disabled"; })}><option value="-1">Off</option>{subtitleTracks.map((track, index) => <option value={index} key={index}>{track.label || track.language || track.kind + " " + (index + 1)}</option>)}</select></label>}
             {chapters.length > 0 && <label>Chapters<select defaultValue="" onChange={event => { const cue = chapters[Number(event.target.value)]; if (cue && videoElement) videoElement.currentTime = cue.time; }}><option value="">Jump to chapter…</option>{chapters.map((cue, index) => <option value={index} key={cue.time}>{formatTime(cue.time)} · {cue.title}</option>)}</select></label>}
             {chapterTrack && chapters.length === 0 && <small>Chapter track found. Chapter details are still loading.</small>}
-            {!audioTracks?.length && !chapters.length && <small>No embedded audio tracks or chapter metadata are exposed by this media file.</small>}
+            {!audioTracks?.length && !chapters.length && <small>No embedded track or chapter metadata is exposed by this media file.</small>}
           </section>}
           <section className="studio-system-tools">
             <div><div><Gauge size={18}/><b>Playback compatibility</b></div><small>Detected by the current Electron / Chromium media engine. Actual decoding also depends on installed platform codecs.</small></div>
