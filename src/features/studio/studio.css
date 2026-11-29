@@ -13,3 +13,11 @@
 .app-shell[data-density="compact"] .studio-item{min-height:48px}.app-shell[data-density="compact"] .studio-main{padding:14px 16px 10px}
 @media(max-width:900px){.studio-body{grid-template-columns:160px minmax(0,1fr)}.studio-layout{grid-template-columns:minmax(0,1fr)}.studio-inspector{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.studio-inspector-art{grid-column:1/-1}.studio-system-tools,.studio-video-tools{grid-template-columns:minmax(0,1fr)}.studio-codecs{grid-template-columns:repeat(2,minmax(0,1fr))}.studio-toolbar{align-items:start;flex-direction:column}.studio-search{width:100%}}
 @media(max-width:620px){.studio-backdrop,.palette-backdrop{padding:8px}.studio-window{height:calc(100vh - 16px);border-radius:15px}.studio-header{padding:0 10px}.studio-header-actions button{padding:0 7px;font-size:9px}.studio-header-actions button:not(.studio-close){font-size:0;gap:0}.studio-header-actions button svg{width:16px}.studio-body{grid-template-columns:112px minmax(0,1fr)}.studio-sidebar{padding:10px 6px}.studio-sidebar>button{height:35px;padding:0 7px;font-size:9px;gap:6px}.studio-sidebar-bottom{padding:8px 3px}.studio-main{padding:12px 8px}.studio-inspector{grid-template-columns:minmax(0,1fr)}.studio-codecs{grid-template-columns:minmax(0,1fr)}.studio-footer{flex-wrap:wrap}.studio-footer>span{flex-basis:100%}.studio-video-tools{grid-template-columns:minmax(0,1fr)}}
+
+.studio-group{border-bottom:1px solid var(--line)}
+.studio-group>header{min-height:48px;padding:8px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface-2)}
+.studio-group>header>span{display:grid;gap:3px;min-width:0}
+.studio-group>header strong{font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-group>header small{font-size:9px;color:var(--muted)}
+.studio-group>header button{height:29px;padding:0 8px;display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--muted);font-size:9px}
+.studio-group>header button:not(:disabled):hover{color:var(--accent);border-color:var(--accent)}
