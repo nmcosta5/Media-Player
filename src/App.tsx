@@ -163,7 +163,7 @@ export default function App(){
   }
   const ordered=unique.map(path=>byPath.get(path)).filter((item):item is Item=>!!item);
   if(!ordered.length){setError("No available files matched this collection.");return;}
-  setItems(old=>{const merged=new Map(old.filter(item=>item.path).map(item=>[item.path!,item]));ordered.forEach(item=>{if(item.path)merged.set(item.path,item);});return [...merged.values()];});
+  setItems(ordered);
   const first=ordered[0];setActiveId(first.id);setPosition(0);setDuration(0);setBuffered(0);setPlaying(first.kind!=="image");setView("player");setDrawer(null);setStudioOpen(false);
  };
  const playPlaylist=async(list:Playlist)=>{if(!list.paths.length){setError("This playlist is empty. Add some media before playing it.");return;}const byPath=new Map(items.filter(item=>item.path).map(item=>[item.path!,item]));if(window.merci){const missing=list.paths.filter(path=>!byPath.has(path));if(missing.length){const restored=await window.merci.restoreFiles(missing);restored.map(createItem).filter((value):value is Item=>!!value).forEach(item=>{if(item.path)byPath.set(item.path,item);});}}const ordered=list.paths.map(path=>byPath.get(path)).filter((item):item is Item=>!!item);if(ordered.length){setItems(ordered);const selected=ordered[0];setActiveId(selected.id);setPosition(0);setDuration(0);setPlaying(selected.kind!=="image");setView("player");setDrawer(null);if(selected.path)remember([selected.path]);}else setError("None of the files in this playlist are available. Reopen their folder and add them again.");};
@@ -377,13 +377,12 @@ useEffect(()=>{
  useEffect(()=>{const off=window.merci?.onOpenFiles(files=>{if(files.length)addFiles(files);});window.merci?.ready();return()=>off?.();},[addFiles]);
  useEffect(()=>window.merci?.onFolderUpdated?.((update)=>{
   const root=update.root.replace(/[\\/]+$/,"").toLowerCase();
-  const replacements=update.files.map(createItem).filter((item):item is Item=>!!item);
+  const isInside=(filePath:string)=>{const normal=filePath.toLowerCase();return normal===root||normal.startsWith(root+"\\")||normal.startsWith(root+"/");};
   setItems(old=>{
-   const preserved=old.filter(item=>!item.path||!(item.path.toLowerCase()===root||item.path.toLowerCase().startsWith(root+"\\")||item.path.toLowerCase().startsWith(root+"/")));
-   const merged=new Map(preserved.filter(item=>item.path).map(item=>[item.path!,item]));
-   replacements.forEach(item=>{if(item.path)merged.set(item.path,item);});
-   const loose=preserved.filter(item=>!item.path);
-   return [...loose,...merged.values()];
+   const existing=new Map(old.filter(item=>item.path&&isInside(item.path)).map(item=>[item.path!.toLowerCase(),item]));
+   const refreshed=update.files.map(file=>existing.get(file.path.toLowerCase())??createItem(file)).filter((item):item is Item=>!!item);
+   const preserved=old.filter(item=>!item.path||!isInside(item.path));
+   return [...preserved,...refreshed];
   });
   setScanProgress("A watched media folder was updated.");
  }),[]);
