@@ -651,7 +651,7 @@ app.whenReady().then(async () => {
     const seen = new Set<string>();
     for (const entry of entries) {
       let candidate = entry;
-      if (/^file:\/\//i.test(candidate)) {
+      if (candidate.toLowerCase().startsWith("file://")) {
         try { candidate = fileURLToPath(new URL(candidate)); } catch { continue; }
       } else if (!path.isAbsolute(candidate)) {
         candidate = path.resolve(root, candidate);
