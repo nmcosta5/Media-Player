@@ -64,6 +64,7 @@ export default function MediaStudio({
   const [overrides, setOverrides] = useState<Record<string, StudioMeta>>(() => read("merci:metadata-overrides", {}));
   const [draft, setDraft] = useState<StudioMeta>({});
   const [message, setMessage] = useState("");
+  const [shortcuts, setShortcuts] = useState<Record<string,string>>(() => read("merci:custom-shortcuts", {}));
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const importRef = useRef<HTMLInputElement>(null);
   const artworkRef = useRef<HTMLInputElement>(null);
@@ -226,6 +227,20 @@ export default function MediaStudio({
     } catch { setMessage("Artwork could not be loaded."); }
   };
 
+  const captureShortcut = (event: React.KeyboardEvent<HTMLInputElement>, action: string) => {
+    if (["Escape", "Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+    event.preventDefault();
+    const key = event.key === " " ? "space" : event.key.toLowerCase();
+    const next = { ...shortcuts, [action]: key };
+    setShortcuts(next);
+    try { localStorage.setItem("merci:custom-shortcuts", JSON.stringify(next)); setMessage("Custom keyboard shortcut saved."); }
+    catch { setMessage("Shortcut could not be saved."); }
+  };
+  const resetShortcuts = () => {
+    setShortcuts({});
+    try { localStorage.removeItem("merci:custom-shortcuts"); setMessage("Default keyboard shortcuts restored."); } catch {}
+  };
+
   const playCollection = () => {
     const paths = filtered.filter(item => item.path).map(item => item.path!);
     if (paths.length) onPlayPaths(paths);
@@ -286,6 +301,9 @@ export default function MediaStudio({
             <span className="studio-label">INTERFACE</span>
             <label>Density<select value={density} onChange={event => onDensityChange(event.target.value as "comfortable" | "compact")}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
             <label>Visualizer<select value={visualizer} onChange={event => onVisualizerChange(event.target.value as "bars" | "wave" | "mirror")}><option value="bars">Spectrum bars</option><option value="wave">Waveform</option><option value="mirror">Mirror</option></select></label>
+            <span className="studio-label">CUSTOM SHORTCUTS</span>
+            {([["playPause","Play / pause","space"],["next","Next track","n"],["previous","Previous track","p"],["lyrics","Lyrics","l"],["queue","Queue","t"]] as const).map(([id,label,defaultKey]) => <label className="studio-keybind" key={id}>{label}<input readOnly value={shortcuts[id] || ""} placeholder={defaultKey.toUpperCase()} onKeyDown={event => captureShortcut(event,id)} onFocus={event=>event.currentTarget.select()} title="Focus, then press a key to assign"/></label>)}
+            <button className="studio-reset-shortcuts" onClick={resetShortcuts}>Reset shortcuts</button>
           </div>
         </aside>
         <main className="studio-main">
