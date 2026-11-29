@@ -135,6 +135,37 @@ export default function MediaStudio({
     return result;
   }, [items, collection, query, stats, overrides]);
 
+  const browseGroups = useMemo(() => {
+    if (collection !== "artists" && collection !== "albums" && collection !== "genres") return null;
+    const grouped = new Map<string, StudioItem[]>();
+    for (const item of filtered) {
+      const value = effective(item);
+      const labels = collection === "artists" ? [value.artist] : collection === "albums" ? [value.album] : value.genre.split(",").map(label => label.trim()).filter(Boolean);
+      for (const rawLabel of labels) {
+        const label = rawLabel || "Unknown";
+        const current = grouped.get(label) || [];
+        current.push(item);
+        grouped.set(label, current);
+      }
+    }
+    return [...grouped.entries()]
+      .map(([name, groupItems]) => ({ name, items: groupItems }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  }, [filtered, collection, overrides]);
+
+  const renderItem = (item: StudioItem) => {
+    const key = keyFor(item), value = effective(item), data = stats[key] || {};
+    const art = read<Record<string, string>>("merci:artwork-overrides", {})[key] || item.info?.artwork;
+    return <article key={item.id} className={selected && keyFor(selected) === key ? "studio-item selected" : "studio-item"}>
+      <button className="studio-item-main" onClick={() => { setSelectedKey(key); setDraft({ ...value }); }}>
+        <span className="studio-item-art">{art ? <img src={art} alt=""/> : item.kind === "video" ? <Video size={19}/> : item.kind === "image" ? <ImagePlus size={19}/> : <FileAudio size={19}/>}</span>
+        <span className="studio-item-copy"><strong>{value.title}</strong><small>{item.kind === "audio" ? value.artist + " · " + value.album : item.name}</small></span>
+        <span className="studio-item-meta"><span>{data.rating ? "★".repeat(data.rating) : "—"}</span><small>{data.plays || 0} plays</small></span>
+      </button>
+      {item.path && <button className="studio-play" title="Play this item" onClick={() => onPlayPaths([item.path!])}><Play size={15} fill="currentColor"/></button>}
+    </article>;
+  };
+
   const saveMeta = () => {
     if (!selected) return;
     const key = keyFor(selected);
@@ -323,18 +354,10 @@ export default function MediaStudio({
           <div className="studio-layout">
             <div className="studio-library">
               <div className="studio-results-head"><span>MEDIA</span><span>RATING · PLAYS</span></div>
-              {filtered.map(item => {
-                const key = keyFor(item), value = effective(item), data = stats[key] || {};
-                const art = read<Record<string, string>>("merci:artwork-overrides", {})[key] || item.info?.artwork;
-                return <article key={item.id} className={selected && keyFor(selected) === key ? "studio-item selected" : "studio-item"}>
-                  <button className="studio-item-main" onClick={() => { setSelectedKey(key); setDraft({ ...value }); }}>
-                    <span className="studio-item-art">{art ? <img src={art} alt=""/> : item.kind === "video" ? <Video size={19}/> : item.kind === "image" ? <ImagePlus size={19}/> : <FileAudio size={19}/>}</span>
-                    <span className="studio-item-copy"><strong>{value.title}</strong><small>{item.kind === "audio" ? value.artist + " · " + value.album : item.name}</small></span>
-                    <span className="studio-item-meta"><span>{data.rating ? "★".repeat(data.rating) : "—"}</span><small>{data.plays || 0} plays</small></span>
-                  </button>
-                  {item.path && <button className="studio-play" title="Play this item" onClick={() => onPlayPaths([item.path!])}><Play size={15} fill="currentColor"/></button>}
-                </article>;
-              })}
+              {browseGroups ? browseGroups.map(group => <section className="studio-group" key={group.name}>
+                <header><span><strong>{group.name}</strong><small>{group.items.length} {collection === "artists" ? "tracks" : collection === "albums" ? "items" : "matching tracks"}</small></span><button onClick={() => onPlayPaths(group.items.filter(item => item.path).map(item => item.path!))} disabled={!group.items.some(item => item.path)}><Play size={13} fill="currentColor"/> Play group</button></header>
+                {group.items.map(renderItem)}
+              </section>) : filtered.map(renderItem)}
               {!filtered.length && <div className="studio-empty"><Music2 size={30}/><strong>No matching media</strong><span>Open files or folders to build your collection.</span></div>}
             </div>
             <aside className="studio-inspector">
