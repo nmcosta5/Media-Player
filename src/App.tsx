@@ -83,6 +83,21 @@ export default function App(){
  const metadataJobs=useRef<Set<string>>(new Set());const metadataActive=useRef<Set<string>>(new Set());const thumbnailActive=useRef<Set<string>>(new Set());const artworkJobs=useRef<Set<string>>(new Set());const artworkActive=useRef<Set<string>>(new Set());
  const activeLyricRef=useRef<HTMLDivElement|null>(null);
  const active=items.find(item=>item.id===activeId)??null;
+ const subtitleProfileKey=active?.kind==="video"?(active.path??active.id):null;
+ const subtitleProfileReady=useRef<string|null>(null);
+ useEffect(()=>{
+  subtitleProfileReady.current=subtitleProfileKey;
+  if(!subtitleProfileKey)return;
+  const profiles=readStore<Record<string,{delay?:number;size?:number;color?:string;font?:string;background?:number;captions?:boolean}>>("merci:subtitle-profiles",{});
+  const saved=profiles[subtitleProfileKey];
+  setSubtitleDelay(saved?.delay??0);setSubtitleSize(saved?.size??26);setSubtitleColor(saved?.color??"#ffffff");setSubtitleFont(saved?.font??"Arial");setSubtitleBg(saved?.background??.55);setCaptions(saved?.captions??true);
+ },[activeId,subtitleProfileKey]);
+ useEffect(()=>{
+  if(!subtitleProfileKey||subtitleProfileReady.current!==subtitleProfileKey)return;
+  const profiles=readStore<Record<string,unknown>>("merci:subtitle-profiles",{});
+  profiles[subtitleProfileKey]={delay:subtitleDelay,size:subtitleSize,color:subtitleColor,font:subtitleFont,background:subtitleBg,captions};
+  try{localStorage.setItem("merci:subtitle-profiles",JSON.stringify(profiles));}catch{}
+ },[subtitleProfileKey,subtitleDelay,subtitleSize,subtitleColor,subtitleFont,subtitleBg,captions]);
  const lyricsIdentity=active&&active.kind!=="image"?lyricsIdentityFor(active):null;
  const filtered=useMemo(()=>{const source=view==="recent"?items.filter(item=>item.path&&recentPaths.includes(item.path)):view==="favorites"?items.filter(item=>favorites.includes(item.path??item.id)):items;const matches=source.filter(item=>(libraryFilter==="all"||item.kind===libraryFilter)&&item.name.toLowerCase().includes(query.toLowerCase()));if(sortBy==="name")return [...matches].sort((a,b)=>(a.info?.title||a.name.replace(/\.[^.]+$/,"")).localeCompare(b.info?.title||b.name.replace(/\.[^.]+$/,"")));if(sortBy==="recent")return [...matches].sort((a,b)=>(a.path?recentPaths.indexOf(a.path):Number.MAX_SAFE_INTEGER)-(b.path?recentPaths.indexOf(b.path):Number.MAX_SAFE_INTEGER));return matches;},[items,view,recentPaths,favorites,query,libraryFilter,sortBy]);
  const remember=(paths:string[])=>{const next=[...new Set([...paths,...recentPaths])].slice(0,40);setRecentPaths(next);try{localStorage.setItem("merci:recent",JSON.stringify(next));}catch{}};
@@ -90,7 +105,21 @@ export default function App(){
  const addFiles=useCallback((files:(File|MediaFile)[])=>{const valid=files.map(createItem).filter((item):item is Item=>!!item);if(!valid.length){setError("No supported audio, video or image files were found.");return;}setError("");const seen=new Set(items.map(item=>item.path).filter((value):value is string=>!!value));const added:Item[]=[];for(const item of valid){if(!item.path||!seen.has(item.path)){added.push(item);if(item.path)seen.add(item.path);}}setItems(old=>[...old,...added]);const first=added[0]??items.find(item=>item.path===valid[0].path)??valid[0];setActiveId(first.id);setPosition(0);setDuration(0);setBuffered(0);setSeekPreview(null);setLoopA(null);setLoopB(null);setPipActive(false);setPlaying(first.kind!=="image");setView("player");setDrawer(null);if(first.path)remember([first.path]);},[items,recentPaths]);
  const openFiles=useCallback(async()=>{try{if(window.merci){const files=await window.merci.openFiles();if(files.length)addFiles(files);}else picker.current?.click();}catch{setError("Unable to open the selected media files.");}},[addFiles]);
  const scanFolder=useCallback(async()=>{try{setScanBusy(true);setScanProgress("Opening media folder…");if(window.merci){const files=await window.merci.openFolder();if(files.length){addFiles(files);setScanProgress("Added "+files.length.toLocaleString()+" media files from the folder");}else setScanProgress("No supported media files found.");}else folderInput.current?.click();}catch{setError("Unable to open this folder. Check folder permissions and try again.");}finally{setScanBusy(false);}},[addFiles]);
- const step=useCallback((direction:number)=>{if(!items.length)return;const index=items.findIndex(item=>item.id===activeId);let next=direction>0?(index+1)%items.length:(index-1+items.length)%items.length;if(shuffle&&items.length>1){do{next=Math.floor(Math.random()*items.length);}while(next===index);}select(items[next].id);},[items,activeId,shuffle,select]);
+ const step=useCallback((direction:number)=>{
+  if(!items.length)return;
+  const index=items.findIndex(item=>item.id===activeId);
+  let next=direction>0?(index+1)%items.length:(index-1+items.length)%items.length;
+  if(shuffle&&items.length>1){
+   const history=readStore<string[]>("merci:shuffle-history",[]);
+   const candidates=items.map((item,i)=>({item,i})).filter(value=>value.i!==index&&(!value.item.path||!history.includes(value.item.path)));
+   const pool=candidates.length?candidates:items.map((item,i)=>({item,i})).filter(value=>value.i!==index);
+   const chosen=pool[Math.floor(Math.random()*pool.length)];
+   next=chosen?.i??next;
+   const chosenPath=items[next]?.path;
+   if(chosenPath){const updated=[chosenPath,...history.filter(path=>path!==chosenPath)].slice(0,Math.max(2,Math.min(12,items.length-1)));try{localStorage.setItem("merci:shuffle-history",JSON.stringify(updated));}catch{}}
+  }
+  select(items[next].id);
+ },[items,activeId,shuffle,select]);
  const toggle=useCallback(()=>{if(!active){void openFiles();return;}if(active.kind!=="image")setPlaying(value=>!value);},[active,openFiles]);
  const stop=()=>{setPlaying(false);if(media.current)media.current.currentTime=0;setPosition(0);};
  const openSubtitle=async(file?:File)=>{if(!file)return;const content=await file.text();if(!/\.(srt|vtt)$/i.test(file.name)){setError("Choose an SRT or VTT subtitle file.");return;}setSubtitle({name:file.name,content});setCaptions(true);};
@@ -308,9 +337,22 @@ useEffect(()=>{
   setControlsVisible(true);
   return()=>{if(hideTimer.current!==undefined)window.clearTimeout(hideTimer.current);};
  },[activeId,active?.kind]);
+ useEffect(()=>{const listener=(event:KeyboardEvent)=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();event.stopPropagation();setCommandOpen(true);}};window.addEventListener("keydown",listener,true);return()=>window.removeEventListener("keydown",listener,true);},[]);
  useEffect(()=>{const onOutside=(event:PointerEvent)=>{const target=event.target as HTMLElement;if(target.closest("[data-floating], [data-panel-toggle], .menu-wrap"))return;setEqOpen(false);setSettings(false);setInfoOpen(false);setMenuOpen(null);};document.addEventListener("pointerdown",onOutside);return()=>document.removeEventListener("pointerdown",onOutside);},[]);
  useEffect(()=>{const key=(event:KeyboardEvent)=>{const target=event.target as HTMLElement;if(["INPUT","TEXTAREA","SELECT"].includes(target?.tagName)||target?.isContentEditable)return;const key=event.key.toLowerCase();if(event.code==="Space"){event.preventDefault();toggle();return;}if(event.ctrlKey&&key==="o"){event.preventDefault();if(event.altKey)return;if(event.shiftKey){if(!window.merci)void scanFolder();}else void openFiles();return;}if(event.ctrlKey&&key==="l"){event.preventDefault();setView("library");return;}if(event.ctrlKey&&event.shiftKey&&key==="p"){event.preventDefault();createPlaylist();return;}if(key==="n"||event.key==="PageDown"){step(1);return;}if(key==="p"||event.key==="PageUp"){step(-1);return;}if(key==="m"){setMuted(value=>!value);return;}if(key==="a"){cycleAspect();return;}if(key==="f"){enterFullscreen();return;}if(key==="s"){stop();return;}if(key==="v"){setCaptions(value=>!value);return;}if(event.key==="ArrowRight"&&media.current){media.current.currentTime=Math.min(media.current.duration||Infinity,media.current.currentTime+(event.shiftKey?10:event.ctrlKey?60:5));return;}if(event.key==="ArrowLeft"&&media.current){media.current.currentTime=Math.max(0,media.current.currentTime-(event.shiftKey?10:event.ctrlKey?60:5));return;}if(event.key==="ArrowUp"){event.preventDefault();setVolume(value=>Math.min(1,value+.05));setMuted(false);return;}if(event.key==="ArrowDown"){event.preventDefault();setVolume(value=>Math.max(0,value-.05));return;}if(key==="]"||key==="="&&event.shiftKey){setRate(value=>Math.min(2,Math.round((value+.1)*10)/10));return;}if(key==="["){setRate(value=>Math.max(.25,Math.round((value-.1)*10)/10));return;}if(key==="="){setRate(1);return;}if(key==="e"&&media.current&&active?.kind==="video"){event.preventDefault();if(playing){setPlaying(false);}else media.current.currentTime=Math.min(media.current.duration||Infinity,media.current.currentTime+1/30);return;}if(key==="r"){cycleAB();return;}if(event.ctrlKey&&key==="b"){event.preventDefault();toggleBookmark();return;}if(key==="i"){setInfoOpen(value=>!value);setSettings(false);setEqOpen(false);return;}if(key==="l"&&(active?.kind==="audio"||active?.kind==="video")){setLyricsOpen(value=>!value);return;}if(event.key==="?"){setShortcutsOpen(value=>!value);return;}if(event.ctrlKey&&event.shiftKey&&key==="s"){event.preventDefault();void snapshot();return;}if(key==="t"){toggleDrawer("queue");return;}if(event.key==="Escape"){setEqOpen(false);setSettings(false);setInfoOpen(false);setShortcutsOpen(false);setDrawer(null);setMenuOpen(null);}};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);},[toggle,step,openFiles,scanFolder,createPlaylist,cycleAspect,enterFullscreen,stop,cycleAB,toggleBookmark,snapshot,toggleDrawer,active,playing]);
  useEffect(()=>{const off=window.merci?.onOpenFiles(files=>{if(files.length)addFiles(files);});window.merci?.ready();return()=>off?.();},[addFiles]);
+ useEffect(()=>window.merci?.onFolderUpdated?.((update)=>{
+  const root=update.root.replace(/[\\/]+$/,"").toLowerCase();
+  const replacements=update.files.map(createItem).filter((item):item is Item=>!!item);
+  setItems(old=>{
+   const preserved=old.filter(item=>!item.path||!(item.path.toLowerCase()===root||item.path.toLowerCase().startsWith(root+"\\")||item.path.toLowerCase().startsWith(root+"/")));
+   const merged=new Map(preserved.filter(item=>item.path).map(item=>[item.path!,item]));
+   replacements.forEach(item=>{if(item.path)merged.set(item.path,item);});
+   const loose=preserved.filter(item=>!item.path);
+   return [...loose,...merged.values()];
+  });
+  setScanProgress("A watched media folder was updated.");
+ }),[]);
  useEffect(()=>window.merci?.onMenu(action=>{if(action==="open"||action==="open-multiple")void openFiles();if(action==="open-folder")void scanFolder();if(action==="play-pause")toggle();if(action==="stop")stop();if(action==="fullscreen")enterFullscreen();}),[openFiles,toggle,scanFolder,stop,enterFullscreen]);
  const itemArt=(item:Item)=>{
   const custom=readStore<Record<string,string>>("merci:artwork-overrides",{});
