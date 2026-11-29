@@ -1,8 +1,9 @@
 import { scoreLocalLyricsFilename } from "./localLyrics";
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { watch, type FSWatcher } from "node:fs";
 import { createHash } from "node:crypto";
 import { scoreReleaseGroupMatch } from "./musicArtwork";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { readdir, readFile, stat, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 
@@ -42,6 +43,74 @@ function createWindow() {
 const mediaExtensions = new Set(["mp4","mkv","avi","mov","webm","m4v","mpg","mpeg","wmv","ts","mp3","wav","flac","aac","ogg","m4a","wma","aiff","opus","png","jpg","jpeg","gif","webp","bmp","avif","svg"]);
 const supportedMedia = (filePath: string) => mediaExtensions.has(path.extname(filePath).slice(1).toLowerCase());
 const asMediaFile = (filePath: string) => ({ name: path.basename(filePath), path: filePath, url: pathToFileURL(filePath).href });
+type WatchedFolder = { watcher: FSWatcher; timer?: NodeJS.Timeout };
+const watchedFolders = new Map<string, WatchedFolder>();
+const watchedFoldersFile = () => path.join(app.getPath("userData"), "watched-folders.json");
+async function persistWatchedFolders() {
+  try {
+    await mkdir(path.dirname(watchedFoldersFile()), { recursive: true });
+    await writeFile(watchedFoldersFile(), JSON.stringify([...watchedFolders.keys()], null, 2), "utf8");
+  } catch { /* Watching remains available for the current session if persistence fails. */ }
+}
+function replayGainTag(native: unknown, kind: "track" | "album"): number | null {
+  if (!native || typeof native !== "object") return null;
+  const target = "replaygain_" + kind + "_gain";
+  for (const group of Object.values(native as Record<string, unknown>)) {
+    if (!Array.isArray(group)) continue;
+    for (const rawTag of group) {
+      if (!rawTag || typeof rawTag !== "object") continue;
+      const tag = rawTag as { id?: unknown; description?: unknown; value?: unknown };
+      const nested = tag.value && typeof tag.value === "object" ? tag.value as { description?: unknown; value?: unknown } : null;
+      const descriptor = [tag.id, tag.description, nested?.description].map(value => String(value ?? "")).join(" ").toLowerCase().replace(/[\s-]+/g, "_");
+      if (!descriptor.includes(target)) continue;
+      const rawValue = nested?.value ?? tag.value;
+      const candidates = Array.isArray(rawValue) ? rawValue : [rawValue];
+      for (const candidate of candidates) {
+        const match = String(candidate ?? "").match(/[-+]?\d+(?:\.\d+)?/);
+        if (match) return Math.max(-24, Math.min(12, Number(match[0])));
+      }
+    }
+  }
+  return null;
+}
+
+function registerWatchedFolder(folderPath: string) {
+  const root = path.resolve(folderPath);
+  if (watchedFolders.has(root)) return true;
+  try {
+    const watcher = watch(root, { recursive: true }, () => {
+      const entry = watchedFolders.get(root);
+      if (!entry) return;
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => {
+        void scanDirectory(root).then(files => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("media:folder-updated", { root, files });
+        }).catch(() => { /* A temporarily unavailable folder is retried on its next filesystem event. */ });
+      }, 750);
+    });
+    const entry: WatchedFolder = { watcher };
+    watchedFolders.set(root, entry);
+    watcher.on("error", () => {
+      watcher.close();
+      watchedFolders.delete(root);
+      void persistWatchedFolders();
+    });
+    void persistWatchedFolders();
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function restoreWatchedFolders() {
+  try {
+    const paths = JSON.parse(await readFile(watchedFoldersFile(), "utf8")) as unknown;
+    if (!Array.isArray(paths)) return;
+    for (const value of paths.slice(0, 50)) {
+      if (typeof value !== "string" || value.length > 4096) continue;
+      try { if ((await stat(value)).isDirectory()) registerWatchedFolder(value); } catch { /* Skip unavailable shares and removed folders. */ }
+    }
+  } catch { /* First launch has no watched folders yet. */ }
+}
 async function filesFromLaunchArgs(args: string[]) {
   const found: ReturnType<typeof asMediaFile>[] = [];
   for (const value of args) {
@@ -555,14 +624,54 @@ app.whenReady().then(async () => {
         year: metadata.common.year ?? null,
         artwork: picture ? `data:${picture.format};base64,${Buffer.from(picture.data).toString("base64")}` : null,
         duration: metadata.format.duration ?? null,
-        bitrate: metadata.format.bitrate ?? null
+        bitrate: metadata.format.bitrate ?? null,
+        genre: metadata.common.genre ?? [],
+        trackNo: metadata.common.track.no ?? null,
+        discNo: metadata.common.disk.no ?? null,
+        replayGainTrackDb: replayGainTag(metadata.native, "track"),
+        replayGainAlbumDb: replayGainTag(metadata.native, "album")
       };
     } catch { return null; }
   });
+  ipcMain.handle("media:import-playlist", async () => {
+    const result = await dialog.showOpenDialog({
+      title: "Import M3U playlist",
+      properties: ["openFile"],
+      filters: [{ name: "M3U playlists", extensions: ["m3u", "m3u8"] }]
+    });
+    if (result.canceled || !result.filePaths[0]) return [];
+    const playlistPath = result.filePaths[0];
+    const source = await readFile(playlistPath, "utf8");
+    const entries = source.replace(/^\uFEFF/, "").split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line && !line.startsWith("#"))
+      .slice(0, 2000);
+    const root = path.dirname(playlistPath);
+    const output: ReturnType<typeof asMediaFile>[] = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      let candidate = entry;
+      if (candidate.toLowerCase().startsWith("file://")) {
+        try { candidate = fileURLToPath(new URL(candidate)); } catch { continue; }
+      } else if (!path.isAbsolute(candidate)) {
+        candidate = path.resolve(root, candidate);
+      }
+      candidate = path.resolve(candidate);
+      if (!supportedMedia(candidate) || seen.has(candidate.toLowerCase())) continue;
+      try {
+        if (!(await stat(candidate)).isFile()) continue;
+        seen.add(candidate.toLowerCase());
+        output.push(asMediaFile(candidate));
+      } catch { /* Missing playlist entries are skipped without aborting the rest. */ }
+    }
+    return output;
+  });
   ipcMain.handle("media:open-one", () => chooseMedia(false));
   ipcMain.handle("media:open-folder", async () => {
-    const result = await dialog.showOpenDialog({ title: "Open media folder", properties: ["openDirectory"] });
-    return result.canceled ? [] : scanDirectory(result.filePaths[0]);
+    const result = await dialog.showOpenDialog({ title: "Open media folder or network share", properties: ["openDirectory"] });
+    if (result.canceled || !result.filePaths[0]) return [];
+    registerWatchedFolder(result.filePaths[0]);
+    return scanDirectory(result.filePaths[0]);
   });
   ipcMain.handle("media:restore-files", async (_event, paths: unknown) => {
     if (!Array.isArray(paths)) return [];
@@ -635,6 +744,7 @@ app.whenReady().then(async () => {
     ]}
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  void restoreWatchedFolders();
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

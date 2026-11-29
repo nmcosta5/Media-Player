@@ -985,3 +985,118 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .lyrics-footer{align-items:stretch}
  .lyrics-sync{justify-content:center}
 }
+
+
+.audio-visualizer.mode-wave i{border-radius:50% 50% 2px 2px;max-width:10px;opacity:.82;transform:skewY(-8deg)}
+.audio-visualizer.mode-mirror{align-items:center;gap:3px}
+.audio-visualizer.mode-mirror i{max-width:6px;border-radius:3px;box-shadow:0 7px 0 color-mix(in srgb,var(--accent) 34%,transparent)}
+.audio-visualizer.mode-wave i:nth-child(3n){opacity:.48}
+.audio-visualizer.mode-wave i:nth-child(4n){transform:translateY(-4px)}
+
+.cinema-seek-preview{width:150px;padding:0;overflow:hidden;border:1px solid rgba(255,255,255,.24);box-shadow:0 8px 24px rgba(0,0,0,.32);background:rgba(8,13,10,.94)}
+.cinema-seek-preview img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.cinema-seek-preview span{display:block;padding:4px 7px;text-align:center;font-variant-numeric:tabular-nums}
+.studio-keybind input{height:29px!important;text-align:center;font-size:10px!important;text-transform:uppercase}
+.studio-reset-shortcuts{height:27px;padding:0 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--muted);font-size:9px}
+.studio-reset-shortcuts:hover{color:var(--text);background:var(--surface-3)}
+
+
+
+/* Theme completeness: every non-media workspace surface follows the selected app theme. */
+.app-shell[data-theme="light"]{
+  color-scheme:light;
+}
+.app-shell[data-theme="light"] button,
+.app-shell[data-theme="light"] input,
+.app-shell[data-theme="light"] select,
+.app-shell[data-theme="light"] textarea{
+  color-scheme:light;
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage){
+  background:var(--surface);
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage):after{
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,0) 48%,rgba(255,255,255,.08));
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-header,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-footer{
+  border-color:var(--line);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-footer{
+  background:var(--surface-2);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-back,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-track h2,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-playback button{
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-track span,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-source,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-track p,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-appearance>span,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-sync>span,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-track-time{
+  color:var(--muted);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-cover{
+  background:var(--surface-3);
+  color:var(--accent);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-actions button,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-sync button{
+  background:var(--surface-3);
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-actions button:hover,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-actions button.selected,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-sync button:hover{
+  background:color-mix(in srgb,var(--accent) 18%,var(--surface-3));
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-actions .lyrics-editor-button,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-playback .main-play{
+  background:var(--accent);
+  color:var(--accent-ink);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyric-line{
+  color:color-mix(in srgb,var(--muted) 65%,transparent);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyric-line.current{
+  color:var(--text);
+  text-shadow:none;
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyric-line.next,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyric-line.near,
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyric-line.unsynced{
+  color:var(--muted);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyric-line:hover{
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-empty{
+  color:var(--muted);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-empty strong{
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-empty .open-button{
+  background:var(--accent);
+  color:var(--accent-ink);
+}
+.app-shell[data-theme="light"] .lyrics-stage:not(.video-lyrics-stage) .lyrics-empty .lyrics-create-sync{
+  background:var(--surface-3);
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .sync-studio-backdrop,
+.app-shell[data-theme="light"] .shortcuts-backdrop,
+.app-shell[data-theme="light"] .playlist-composer-backdrop{
+  background:rgba(30,42,32,.28);
+}
+.app-shell[data-theme="light"] .drop-overlay{
+  background:rgba(243,246,242,.96);
+  color:var(--text);
+}
+.app-shell[data-theme="light"] .drop-overlay span{
+  color:var(--muted);
+}
