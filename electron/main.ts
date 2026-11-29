@@ -642,7 +642,7 @@ app.whenReady().then(async () => {
     if (result.canceled || !result.filePaths[0]) return [];
     const playlistPath = result.filePaths[0];
     const source = await readFile(playlistPath, "utf8");
-    const entries = source.replace(/^\\uFEFF/, "").split(/\\r?\\n/)
+    const entries = source.replace(/^\uFEFF/, "").split(/\r?\n/)
       .map(line => line.trim())
       .filter(line => line && !line.startsWith("#"))
       .slice(0, 2000);
@@ -651,7 +651,7 @@ app.whenReady().then(async () => {
     const seen = new Set<string>();
     for (const entry of entries) {
       let candidate = entry;
-      if (/^file:\\/\\//i.test(candidate)) {
+      if (/^file:\/\//i.test(candidate)) {
         try { candidate = fileURLToPath(new URL(candidate)); } catch { continue; }
       } else if (!path.isAbsolute(candidate)) {
         candidate = path.resolve(root, candidate);
