@@ -992,3 +992,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .audio-visualizer.mode-mirror i{max-width:6px;border-radius:3px;box-shadow:0 7px 0 color-mix(in srgb,var(--accent) 34%,transparent)}
 .audio-visualizer.mode-wave i:nth-child(3n){opacity:.48}
 .audio-visualizer.mode-wave i:nth-child(4n){transform:translateY(-4px)}
+
+.cinema-seek-preview{width:150px;padding:0;overflow:hidden;border:1px solid rgba(255,255,255,.24);box-shadow:0 8px 24px rgba(0,0,0,.32);background:rgba(8,13,10,.94)}
+.cinema-seek-preview img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.cinema-seek-preview span{display:block;padding:4px 7px;text-align:center;font-variant-numeric:tabular-nums}
+.studio-keybind input{height:29px!important;text-align:center;font-size:10px!important;text-transform:uppercase}
+.studio-reset-shortcuts{height:27px;padding:0 7px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);color:var(--muted);font-size:9px}
+.studio-reset-shortcuts:hover{color:var(--text);background:var(--surface-3)}
