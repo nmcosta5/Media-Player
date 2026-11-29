@@ -985,3 +985,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .lyrics-footer{align-items:stretch}
  .lyrics-sync{justify-content:center}
 }
+
+
+.audio-visualizer.mode-wave i{border-radius:50% 50% 2px 2px;max-width:10px;opacity:.82;transform:skewY(-8deg)}
+.audio-visualizer.mode-mirror{align-items:center;gap:3px}
+.audio-visualizer.mode-mirror i{max-width:6px;border-radius:3px;box-shadow:0 7px 0 color-mix(in srgb,var(--accent) 34%,transparent)}
+.audio-visualizer.mode-wave i:nth-child(3n){opacity:.48}
+.audio-visualizer.mode-wave i:nth-child(4n){transform:translateY(-4px)}
