@@ -33,6 +33,23 @@ Merci Player combines a player-first workspace with local media discovery, a per
 - Video brightness, contrast, saturation, and rotation controls.
 - Media information panel for track, file, duration, and available video details.
 
+### Media Studio and collection management
+- A dedicated Media Studio for artist, album, and genre filtering, plus dynamic collections for recently played, most played, top-rated, never-played, and favourites.
+- Local library ratings, play counts, and last-played dates help organise a large collection.
+- Per-file title, artist, album, genre, and year overrides, plus custom artwork. These changes are stored in Merci Player's local profile; they do not rewrite original file tags.
+- Import and export M3U/M3U8 playlists. The desktop importer resolves relative paths from the playlist location and skips missing or unsupported files.
+- Recently played statistics and smart shuffle history are stored locally. Shuffle avoids tracks from its recent history where possible.
+- Customizable shortcuts for play/pause, next, previous, lyrics, and queue. Open the command palette with **Ctrl + K** to search common actions.
+- Compact and comfortable layout density, plus selectable spectrum-bar, wave, and mirror visualizer treatments.
+- Watched folders: folders opened through **Open folder** are registered for automatic rescans, saved in the app profile, and restored on startup. Network shares work when the OS filesystem watcher supports them.
+
+### Advanced playback and diagnostics
+- Video timeline hover previews decode a small frame image for the selected timestamp.
+- Per-video subtitle settings are remembered, including delay, font, size, colour, background opacity, and visibility.
+- Media Studio exposes available embedded audio/subtitle tracks and chapter cues when Chromium makes them available.
+- Codec capability diagnostics report what the installed Electron/Chromium media engine says it can play. This is a capability hint, not a guarantee that every file will decode.
+- Optional ReplayGain adjustment reads embedded track/album gain tags and applies them through the Web Audio output stage. Files without ReplayGain tags play at their normal level; the app does not scan loudness or write tags.
+
 ### Music lyrics
 - Automatic LRCLIB lookup for the currently playing audio track, using embedded title, artist, album, and duration metadata where available.
 - Displays synchronized LRC lyrics with a live highlighted line, with plain lyrics as a fallback.
@@ -69,6 +86,15 @@ Actual audio/video playback depends on codecs supported by the Electron/Chromium
 - Purposeful motion provides fast feedback for opening panels, switching views, hovering media cards, and revealing artwork without making routine actions wait.
 - Respects the operating system's reduced-motion preference and includes a reduced-transparency fallback; core states are not communicated by motion alone.
 - Design references: [Apple Materials](https://developer.apple.com/design/human-interface-guidelines/materials), [Motion](https://developer.apple.com/design/human-interface-guidelines/motion), [Layout](https://developer.apple.com/design/human-interface-guidelines/layout), and [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility).
+
+## Current playback-engine limitations
+
+The application still uses Electron/Chromium for media decoding. A few advanced capabilities require a larger engine change or an external provider and are not included in this feature branch:
+- Crossfade and guaranteed gapless playback need a coordinated two-source audio pipeline and queue handoff.
+- A bundled MPV/libVLC backend requires native binaries, packaging, codec/licensing review, and a separate integration/testing effort.
+- External subtitle-provider search needs a supported provider integration and its API credentials/rate-limit handling.
+- Metadata overrides in Media Studio are app-local; writing tags back to source files needs a dedicated tag-writing workflow with backup and format-specific tests.
+- ReplayGain is applied only when the file already contains recognised gain tags; it does not calculate loudness for untagged files.
 
 ## Keyboard shortcuts
 
