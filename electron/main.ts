@@ -52,6 +52,28 @@ async function persistWatchedFolders() {
     await writeFile(watchedFoldersFile(), JSON.stringify([...watchedFolders.keys()], null, 2), "utf8");
   } catch { /* Watching remains available for the current session if persistence fails. */ }
 }
+function replayGainTag(native: unknown, kind: "track" | "album"): number | null {
+  if (!native || typeof native !== "object") return null;
+  const target = "replaygain_" + kind + "_gain";
+  for (const group of Object.values(native as Record<string, unknown>)) {
+    if (!Array.isArray(group)) continue;
+    for (const rawTag of group) {
+      if (!rawTag || typeof rawTag !== "object") continue;
+      const tag = rawTag as { id?: unknown; description?: unknown; value?: unknown };
+      const nested = tag.value && typeof tag.value === "object" ? tag.value as { description?: unknown; value?: unknown } : null;
+      const descriptor = [tag.id, tag.description, nested?.description].map(value => String(value ?? "")).join(" ").toLowerCase().replace(/[\\s-]+/g, "_");
+      if (!descriptor.includes(target)) continue;
+      const rawValue = nested?.value ?? tag.value;
+      const candidates = Array.isArray(rawValue) ? rawValue : [rawValue];
+      for (const candidate of candidates) {
+        const match = String(candidate ?? "").match(/[-+]?\\d+(?:\\.\\d+)?/);
+        if (match) return Math.max(-24, Math.min(12, Number(match[0])));
+      }
+    }
+  }
+  return null;
+}
+
 function registerWatchedFolder(folderPath: string) {
   const root = path.resolve(folderPath);
   if (watchedFolders.has(root)) return true;
@@ -605,7 +627,9 @@ app.whenReady().then(async () => {
         bitrate: metadata.format.bitrate ?? null,
         genre: metadata.common.genre ?? [],
         trackNo: metadata.common.track.no ?? null,
-        discNo: metadata.common.disk.no ?? null
+        discNo: metadata.common.disk.no ?? null,
+        replayGainTrackDb: replayGainTag(metadata.native, "track"),
+        replayGainAlbumDb: replayGainTag(metadata.native, "album")
       };
     } catch { return null; }
   });
